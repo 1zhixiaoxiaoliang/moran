@@ -148,6 +148,36 @@ function hash2(x, y) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return [239, 230, 210];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function lightenRgb(rgb, t) {
+  return [
+    Math.round(rgb[0] + (255 - rgb[0]) * t),
+    Math.round(rgb[1] + (255 - rgb[1]) * t),
+    Math.round(rgb[2] + (255 - rgb[2]) * t)
+  ];
+}
+
+/* 攻击特效颜色跟随当前武器品级；没装备武器时用素墨色 */
+function weaponSlashStyle(gear) {
+  const w = gear && gear.weapon;
+  let rgb = [239, 230, 210];
+  let tier = 0;
+  let hasWeapon = false;
+  if (w) {
+    tier = clamp(w.rarity | 0, 0, 4);
+    if (typeof RARITY !== 'undefined' && RARITY[tier]) rgb = hexToRgb(RARITY[tier].color);
+    hasWeapon = true;
+  }
+  const bright = lightenRgb(rgb, 0.46);
+  return { rgb: rgb.join(','), bright: bright.join(','), tier: tier, hasWeapon: hasWeapon };
+}
+
 /* ---------------- 绘图 ---------------- */
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -269,6 +299,8 @@ const CONFIG = {
     zoomPunchHeavy: 0.022,
     zoomPunchKill: 0.014,
     kickDur: 0.14,
+    windTime: 2.5,
+    windMul: 1.35,
     knock: {
       imp: 240,
       wisp: 205,
@@ -280,6 +312,14 @@ const CONFIG = {
       decay: 9,
       duration: 0.28
     }
+  },
+
+  /* 敌人预警按类型换色（R,G,B 字符串，方便直接拼 rgba） */
+  warnColors: {
+    imp: '255,104,84',
+    wisp: '183,149,255',
+    golem: '255,176,84',
+    boss: '255,140,80'
   },
 
   /* 新手村结界：椭圆，单位=瓦片 */
@@ -316,7 +356,14 @@ const CONFIG = {
     hopTime: 0.26,
     hopCdMin: 0.4,
     hopCdMax: 0.85,
-    touchDmg: 7
+    touchDmg: 7,
+    warnTime: 0.42,
+    dashSpeed: 315,
+    dashTime: 0.18,
+    dashRecover: 0.38,
+    dashCdMin: 1.05,
+    dashCdMax: 1.65,
+    dashRange: 118
   },
 
   wisp: {
@@ -925,6 +972,19 @@ const Sfx = (function () {
     tear: function () {
       noise({ dur: 0.13, f: 2400 + Math.random() * 700, q: 0.7, vol: 0.11 });
       tone({ f: 480, f2: 160, type: 'triangle', dur: 0.08, vol: 0.045 });
+    },
+    impWarn: function () {
+      tone({ f: 320, f2: 240, type: 'triangle', dur: 0.16, vol: 0.07 });
+      noise({ dur: 0.08, f: 900, q: 0.8, vol: 0.045 });
+    },
+    impDash: function () {
+      noise({ dur: 0.12, f: 1700, q: 0.7, vol: 0.075 });
+      tone({ f: 520, f2: 180, type: 'triangle', dur: 0.08, vol: 0.04 });
+    },
+    wind: function () {
+      noise({ dur: 0.16, f: 2300, q: 0.7, vol: 0.08 });
+      tone({ f: 660, f2: 1320, type: 'triangle', dur: 0.14, vol: 0.055 });
+      tone({ f: 990, f2: 1480, type: 'sine', dur: 0.12, vol: 0.04, delay: 0.03 });
     },
     hurt: function () { tone({ f: 280, f2: 70, type: 'sawtooth', dur: 0.26, vol: 0.16 }); noise({ dur: 0.12, f: 700, vol: 0.08 }); },
     dead: function () { [320, 240, 180, 120].forEach(function (f, i) { tone({ f: f, type: 'sawtooth', dur: 0.26, vol: 0.12, delay: i * 0.12 }); }); },
@@ -3011,7 +3071,7 @@ class World {
 'use strict';
 /* =========================================================
    墨刃 · 实体（剑客 / 纸人 / 符灵 / 石傀 / 符弹 / 掉落物）
-   无闪避、无击退/击飞/硬直（石傀正面减伤 + 砸地预警）
+   闪避/击退/受击形变已实现；预警：纸人窄条冲刺、符灵瞄准线、石傀扇形、树妖技能
    ========================================================= */
 
 const _ELITE_AFFIX_MAP = {};
@@ -3208,6 +3268,17 @@ class Player {
     const atk = st.atk != null ? st.atk : CONFIG.player.baseAtk;
     const critChance = st.crit != null ? st.crit : CONFIG.player.baseCrit;
     const critMul = 1 + (st.critDmg != null ? st.critDmg : CONFIG.player.baseCritDmg);
+    const useWind = () => {
+      if (!a.windChecked) {
+        a.windChecked = true;
+        a.windBuffed = g.windT > 0;
+        if (a.windBuffed) {
+          g.windT = 0;
+          g.onWindStrike(this, a);
+        }
+      }
+      return a.windBuffed;
+    };
     for (let i = 0; i < g.enemies.length; i++) {
       const e = g.enemies[i];
       if (e.dead || e.spawnT > 0 || a.hitSet.has(e)) continue;
@@ -3220,6 +3291,7 @@ class Player {
       let dmg = atk * step.mult;
       const crit = Math.random() < critChance;
       if (crit) dmg *= critMul;
+      if (useWind()) dmg *= CONFIG.feel.windMul;
       dmg = Math.max(1, Math.round(dmg));
       const res = e.hurt(dmg, ang, g, crit) || { died: false, dealt: dmg, reduced: false };
       g.onHit(e, step, a.idx, ang, res, crit);
@@ -3237,6 +3309,7 @@ class Player {
           let dmg = atk * step.mult;
           const crit = Math.random() < critChance;
           if (crit) dmg *= critMul;
+          if (useWind()) dmg *= CONFIG.feel.windMul;
           dmg = Math.max(1, Math.round(dmg));
           const res = boss.hurt(dmg, bang, g, crit) || { died: false, dealt: dmg, reduced: false };
           g.onHit(boss, step, a.idx, bang, res, crit);
@@ -3256,6 +3329,7 @@ class Player {
           let dmg = atk * step.mult;
           const crit = Math.random() < critChance;
           if (crit) dmg *= critMul;
+          if (useWind()) dmg *= CONFIG.feel.windMul;
           dmg = Math.max(1, Math.round(dmg));
           g.onDummyHit(dummy, step, a.idx, dmg, crit);
         }
@@ -3422,6 +3496,9 @@ class Player {
     else if (a.phase === 'active') prog = clamp(a.t / step.active, 0, 1);
     else prog = 1;
     const t = easeOutCubic(prog);
+    const style = weaponSlashStyle(g.gear);
+    const tint = style.rgb;
+    const bright = style.bright;
     if (a.idx === 2) {
       // 刺：向前一条剑影
       const len = 20 + step.reach * t;
@@ -3429,7 +3506,7 @@ class Player {
       ctx.translate(this.x, this.y - 2);
       ctx.rotate(a.face);
       ctx.globalAlpha = 0.9 * (1 - prog * 0.55);
-      ctx.fillStyle = '#f8f3e7';
+      ctx.fillStyle = 'rgba(' + tint + ',0.9)';
       ctx.beginPath();
       ctx.moveTo(4, -2.4);
       ctx.lineTo(len, -0.8);
@@ -3438,7 +3515,7 @@ class Player {
       ctx.lineTo(4, 2.4);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,242,201,0.9)';
+      ctx.strokeStyle = 'rgba(' + bright + ',0.95)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(6, 0);
@@ -3453,9 +3530,9 @@ class Player {
       ctx.globalAlpha = 0.9 * (1 - prog * 0.5);
       ctx.lineCap = 'round';
       const layers = [
-        { rr: 0.74, lw: 8, col: 'rgba(248,243,231,0.9)' },
-        { rr: 0.88, lw: 5, col: 'rgba(248,243,231,0.65)' },
-        { rr: 1.0, lw: 2.6, col: 'rgba(255,242,201,0.85)' }
+        { rr: 0.74, lw: 8, col: 'rgba(' + tint + ',0.85)' },
+        { rr: 0.88, lw: 5, col: 'rgba(' + tint + ',0.6)' },
+        { rr: 1.0, lw: 2.6, col: 'rgba(' + bright + ',0.9)' }
       ];
       for (let i = 0; i < layers.length; i++) {
         const L = layers[i];
@@ -3466,7 +3543,7 @@ class Player {
         ctx.stroke();
       }
       // 飞白
-      ctx.strokeStyle = 'rgba(248,243,231,0.45)';
+      ctx.strokeStyle = 'rgba(' + bright + ',0.5)';
       ctx.lineWidth = 1.4;
       for (let i = 0; i < 4; i++) {
         const ang = a0 + (cur - a0) * (0.2 + i * 0.2);
@@ -3499,6 +3576,11 @@ class Imp {
     this.dead = false;
     this.hopT = 0;
     this.hopCd = rand(0.25, 0.8);
+    this.atkPhase = 'idle';
+    this.atkT = 0;
+    this.atkCd = rand(0.6, 1.4);
+    this.atkDir = 0;
+    this.atkHit = false;
     this.hurtT = 0;
     this.spawnT = 0.32;
     this.squash = 0;
@@ -3522,11 +3604,87 @@ class Imp {
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.sortY = this.y;
     if (this.spawnT > 0) { this.spawnT -= dt; return; }
+    const C = CONFIG.imp;
+    const p = g.player;
+    this.atkCd = Math.max(0, this.atkCd - dt);
+
+    // 蓄势预警：锁死方向，期间不动、不造成伤害
+    if (this.atkPhase === 'warn') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 14, dt);
+      this.vy = damp(this.vy, 0, 14, dt);
+      this.squash = damp(this.squash, -0.35, 10, dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'dash';
+        this.atkT = C.dashTime;
+        this.atkHit = false;
+        this.vx = Math.cos(this.atkDir) * C.dashSpeed * this.speedMul;
+        this.vy = Math.sin(this.atkDir) * C.dashSpeed * this.speedMul;
+        this.squash = 0.7;
+        g.sfx('impDash');
+      }
+      this.sortY = this.y;
+      return;
+    }
+
+    // 冲刺：只有这一下会造成伤害
+    if (this.atkPhase === 'dash') {
+      this.atkT -= dt;
+      if (!this.atkHit && p.hp > 0) {
+        const rr = this.radius + p.radius - 2;
+        if (dist2(this.x, this.y, p.x, p.y) < rr * rr) {
+          this.atkHit = true;
+          g.hurtPlayer(C.touchDmg * this.dmgMul, this.x, this.y);
+        }
+      }
+      this.squash = damp(this.squash, 0, 10, dt);
+      this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'recover';
+        this.atkT = C.dashRecover;
+        this.vx = 0;
+        this.vy = 0;
+      }
+      this.sortY = this.y;
+      return;
+    }
+
+    if (this.atkPhase === 'recover') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 12, dt);
+      this.vy = damp(this.vy, 0, 12, dt);
+      this.squash = damp(this.squash, 0, 10, dt);
+      this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'idle';
+        this.atkCd = rand(C.dashCdMin, C.dashCdMax);
+      }
+      this.sortY = this.y;
+      return;
+    }
+
+    // 接近时先进入冲刺预警
+    if (this.hopT <= 0 && p.hp > 0 && this.atkCd <= 0) {
+      const dx = p.x - this.x, dy = p.y - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= C.dashRange) {
+        this.atkPhase = 'warn';
+        this.atkT = C.warnTime;
+        this.atkDir = d > 0.01 ? Math.atan2(dy, dx) : this.face;
+        this.face = this.atkDir;
+        this.vx = 0;
+        this.vy = 0;
+        this.atkHit = false;
+        this.squash = 0;
+        g.sfx('impWarn');
+        return;
+      }
+    }
 
     if (this.hopT > 0) {
       this.hopT -= dt;
       if (this.hopT <= 0) {
-        this.hopCd = rand(CONFIG.imp.hopCdMin, CONFIG.imp.hopCdMax);
+        this.hopCd = rand(C.hopCdMin, C.hopCdMax);
         this.squash = 1;
         g.spawnDust(this.x, this.y + 6, 2);
         g.sfx('land');
@@ -3535,28 +3693,19 @@ class Imp {
       this.vx = damp(this.vx, 0, 10, dt);
       this.vy = damp(this.vy, 0, 10, dt);
       this.hopCd -= dt;
-      const p = g.player;
       if (this.hopCd <= 0 && p.hp > 0) {
         const a = Math.atan2(p.y - this.y, p.x - this.x);
         this.face = a;
-        const sp = CONFIG.imp.hopSpeed * this.speedMul;
+        const sp = C.hopSpeed * this.speedMul;
         this.vx = Math.cos(a) * sp;
         this.vy = Math.sin(a) * sp;
-        this.hopT = CONFIG.imp.hopTime;
+        this.hopT = C.hopTime;
         this.squash = -1;
         g.sfx('hop');
       }
     }
     this.squash = damp(this.squash, 0, 10, dt);
     this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
-
-    const p = g.player;
-    if (p.hp > 0) {
-      const rr = this.radius + p.radius - 2;
-      if (dist2(this.x, this.y, p.x, p.y) < rr * rr) {
-        g.hurtPlayer(CONFIG.imp.touchDmg * this.dmgMul, this.x, this.y);
-      }
-    }
   }
 
   hurt(dmg, angle, g) {
@@ -3582,6 +3731,55 @@ class Imp {
     const bob = this.hopT <= 0 ? Math.sin(t * 5 + this.t) * 1.2 : 0;
     const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / 0.32, 0.1, 1) : 1;
     const yDraw = this.y + bob + hopOff;
+
+    // 纸人冲刺：窄小的单向预警（类型色：朱红）
+    if (this.atkPhase === 'warn') {
+      const k = clamp(1 - this.atkT / C.warnTime, 0, 1);
+      const col = CONFIG.warnColors.imp;
+      const len = 14 + C.dashSpeed * C.dashTime * this.speedMul;
+      ctx.save();
+      ctx.translate(this.x, this.y + 5);
+      ctx.rotate(this.atkDir);
+      ctx.fillStyle = 'rgba(' + col + ',0.10)';
+      ctx.beginPath();
+      ctx.moveTo(8, -4.5); ctx.lineTo(len, -5.2); ctx.lineTo(len + 8, 0);
+      ctx.lineTo(len, 5.2); ctx.lineTo(8, 4.5); ctx.closePath();
+      ctx.fill();
+      // 进度填充
+      const pr = 8 + (len - 8) * k;
+      ctx.fillStyle = 'rgba(' + col + ',' + (0.18 + 0.22 * k).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(8, -4); ctx.lineTo(pr, -4.4); ctx.lineTo(pr + 4, 0);
+      ctx.lineTo(pr, 4.4); ctx.lineTo(8, 4); ctx.closePath();
+      ctx.fill();
+      // 描边 + 收束箭头
+      ctx.strokeStyle = 'rgba(' + col + ',' + (0.58 + 0.25 * Math.sin(t * 22)).toFixed(2) + ')';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(8, -4.5); ctx.lineTo(len, -5.2); ctx.lineTo(len + 8, 0);
+      ctx.lineTo(len, 5.2); ctx.lineTo(8, 4.5); ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(len + 1, -2.8); ctx.lineTo(len + 8, 0); ctx.lineTo(len + 1, 2.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.atkPhase === 'dash') {
+      const col = CONFIG.warnColors.imp;
+      ctx.save();
+      ctx.translate(this.x, this.y + 3);
+      ctx.rotate(this.atkDir);
+      ctx.strokeStyle = 'rgba(' + col + ',0.5)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const oy = (i - 1) * 4.2;
+        ctx.moveTo(-9 - i * 4, oy);
+        ctx.lineTo(-25 - i * 8, oy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (this.spawnT > 0) {
       const k = clamp(1 - this.spawnT / 0.32, 0, 1);
@@ -3776,6 +3974,7 @@ class Wisp {
     this.spawnT = 0.32;
     this.hurtT = 0;
     this.windup = 0;
+    this.aimDir = 0;
     this.cd = rand(0.8, 1.6);
     this.t = rand(0, 9);
     this.bob = rand(0, TAU);
@@ -3804,7 +4003,7 @@ class Wisp {
       this.vx = damp(this.vx, 0, 8, dt);
       this.vy = damp(this.vy, 0, 8, dt);
       if (this.windup <= 0) {
-        const a = Math.atan2(p.y - this.y, p.x - this.x);
+        const a = this.aimDir;
         // 凶潮越高，符灵开始扇形连发
         const tier = this.heatTier || 0;
         const spread = tier >= 8 ? [-0.16, 0, 0.16] : tier >= 4 ? [-0.12, 0.12] : [0];
@@ -3825,6 +4024,7 @@ class Wisp {
       this.vy = damp(this.vy, ay * sp, 4, dt);
       this.cd -= dt;
       if (this.cd <= 0 && d < 340) {
+        this.aimDir = Math.atan2(p.y - (this.y - 6), p.x - this.x);
         this.windup = C.windup;
         g.sfx('wispCast');
       }
@@ -3852,6 +4052,35 @@ class Wisp {
     const wreck = hpFrac <= 0.34 ? 2 : hpFrac <= 0.67 ? 1 : 0;
     const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / 0.32, 0.1, 1) : 1;
     const yDraw = this.y - 14 + bob;
+    // 符灵蓄力：单方向瞄准线（类型色：紫）
+    if (this.windup > 0) {
+      const WC = CONFIG.wisp;
+      const k = clamp(1 - this.windup / WC.windup, 0, 1);
+      const col = CONFIG.warnColors.wisp;
+      const len = 190;
+      ctx.save();
+      ctx.translate(this.x, this.y - 6);
+      ctx.rotate(this.aimDir);
+      ctx.strokeStyle = 'rgba(' + col + ',' + (0.28 + 0.28 * k).toFixed(2) + ')';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(len, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(' + col + ',' + (0.4 + 0.4 * k).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(len - 8, -4); ctx.lineTo(len + 2, 0); ctx.lineTo(len - 8, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(' + col + ',' + (0.5 + 0.3 * Math.sin(t * 22)).toFixed(2) + ')';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10 + k * 2, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (this.spawnT > 0) {
       const k = clamp(1 - this.spawnT / 0.32, 0, 1);
       ctx.strokeStyle = 'rgba(8,12,18,' + (0.5 * (1 - k)).toFixed(2) + ')';
@@ -3876,7 +4105,7 @@ class Wisp {
     const wind = this.windup > 0;
     const pulse = wind ? 0.6 + Math.sin(t * 30) * 0.3 : 0.35;
     // 光晕
-    ctx.fillStyle = wind ? 'rgba(229,82,63,' + (pulse * 0.35).toFixed(2) + ')' : 'rgba(217,164,65,0.10)';
+    ctx.fillStyle = wind ? 'rgba(' + CONFIG.warnColors.wisp + ',' + (pulse * 0.35).toFixed(2) + ')' : 'rgba(217,164,65,0.10)';
     ctx.beginPath();
     ctx.arc(0, 0, 22, 0, TAU);
     ctx.fill();
@@ -4214,7 +4443,7 @@ class Golem {
       const k = clamp(1 - this.stateT / C.slamWindup, 0, 1);
       ctx.save();
       ctx.translate(this.x, this.y + 4);
-      ctx.fillStyle = 'rgba(229,82,63,' + (0.07 + 0.14 * k).toFixed(2) + ')';
+      ctx.fillStyle = 'rgba(' + CONFIG.warnColors.golem + ',' + (0.07 + 0.14 * k).toFixed(2) + ')';
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, C.slamRange + this.radius * 0.5, this.slamFace - C.slamArc, this.slamFace + C.slamArc);
@@ -4852,6 +5081,7 @@ const Game = {
   kickT: 0,
   kickDur: 0.14,
   zoomPunch: 0,
+  windT: 0,
   freeze: 0,
   fade: 1,
   fadeTarget: 0,
@@ -5180,6 +5410,7 @@ const Game = {
     this.kickY = 0;
     this.kickT = 0;
     this.zoomPunch = 0;
+    this.windT = 0;
     this.autoDrinkCd = 0;
     this.deathInfo = null;
     if (this.ui) {
@@ -5290,6 +5521,7 @@ const Game = {
     this.shakeT = Math.max(0, this.shakeT - dt);
     this.kickT = Math.max(0, this.kickT - dt);
     this.zoomPunch = damp(this.zoomPunch, 0, 16, dt);
+    this.windT = Math.max(0, this.windT - dt);
     this.comboPop = damp(this.comboPop, 0, 10, dt);
     this.fade = damp(this.fade, this.fadeTarget, 6, dt);
     this.updateMinimap(dt);
@@ -5735,6 +5967,7 @@ const Game = {
     if (heavy || crit || res.died) {
       this.spawnImpact(e.x, e.y - 6, 0, (heavy ? 46 : 34) + (res.died ? 6 : 0), crit ? '#ffe49a' : '#f8f3e7');
     }
+    if (heavy && e.type !== 'boss') this.spawnInkSplat(e.x, e.y + 4, res.died ? 15 : 11);
     const dmgColor = crit ? '#ffd76a' : (heavy ? '#fff2c9' : '#f4efe2');
     if (res.reduced) {
       this.spawnSparks(hx, hy, 7, '#b9c4cc');
@@ -6590,7 +6823,7 @@ const Game = {
     if (this.boss) {
       return {
         x: w.ancient.x, y: w.ancient.y, label: '树妖', kind: 'boss', arrow: false,
-        hint: '树妖战：在它打中你的瞬间闪避，可以立刻刷新闪避；找空隙反击。'
+        hint: '树妖战：在它打中你的瞬间闪避，可以回气并让下一刀 +35%；找空隙反击。'
       };
     }
     if (st === 0) {
@@ -6726,7 +6959,7 @@ const Game = {
     this.queueStory([
       '祭坛上压着一卷旧册，封皮写着《踏风诀》。',
       '你照册中图诀吐纳——身形忽轻，学会了【闪避】。',
-      '闪避：Shift / K 或右下「闪」；在闪避无敌的瞬间穿过攻击，会立刻刷新闪避。',
+      '闪避：Shift / K 或右下「闪」；在无敌瞬间穿过攻击，会立刻刷新闪避，并让下一刀 +35%。',
       '林间空地中央的古树……似乎被什么惊醒了。'
     ]);
   },
@@ -6869,11 +7102,22 @@ const Game = {
     if (p.dodgeRefreshed) return;
     p.dodgeRefreshed = true;
     p.dodgeCd = 0;
-    this.spawnDmgText(p.x, p.y - 42, '闪避成功 · 冷却刷新', '#9fe6ff', true);
+    this.windT = CONFIG.feel.windTime;
+    this.spawnDmgText(p.x, p.y - 42, '闪避成功 · 踏风 +35%', '#9fe6ff', true);
     this.spawnImpact(p.x, p.y - 6, p.face + Math.PI, 28, '#9fe6ff');
     this.spawnSparks(p.x, p.y - 8, 8, '#bfefff');
     this.sfx('critCut');
     this.vibrate(12);
+  },
+
+  onWindStrike: function (p, a) {
+    const bright = weaponSlashStyle(this.gear).bright;
+    const x = p.x + Math.cos(a.face) * 18;
+    const y = p.y - 8 + Math.sin(a.face) * 18;
+    this.spawnImpact(x, y, a.face, 38, 'rgb(' + bright + ')');
+    this.spawnSparks(x, y, 8, 'rgb(' + bright + ')');
+    this.sfx('wind');
+    this.vibrate(10);
   },
 
   spawnAfterimage: function (p) {
@@ -7043,7 +7287,9 @@ const Game = {
       p: p, idx: idx, face: face, t: 0,
       life: idx === 2 ? 0.22 : 0.18,
       reach: step.reach, arc: step.arc,
-      kind: idx === 2 ? 'thrust' : 'arc'
+      kind: idx === 2 ? 'thrust' : 'arc',
+      style: weaponSlashStyle(this.gear),
+      seed: (Math.random() * 2147483647) | 0
     });
   },
 
@@ -7229,6 +7475,26 @@ const Game = {
     // 刀光
     for (let i = 0; i < this.slashes.length; i++) this.drawSlash(ctx, this.slashes[i]);
 
+    // 踏风：闪避成功后的蓄势环
+    if (this.windT > 0 && this.state === 'play' && this.player.hp > 0) {
+      const wp = this.player;
+      const wk = clamp(this.windT / CONFIG.feel.windTime, 0, 1);
+      const wa = this.worldT * 2.4;
+      ctx.save();
+      ctx.translate(wp.x, wp.y + 4);
+      ctx.strokeStyle = 'rgba(159,230,255,' + (0.28 + 0.32 * wk).toFixed(2) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 26, 10, 0, wa, wa + Math.PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 29, 12, 0, wa + 2.4, wa + 3.6);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 粒子
     this.drawParticles(ctx);
     this.drawImpacts(ctx);
@@ -7263,101 +7529,204 @@ const Game = {
   drawSlash: function (ctx, s) {
     const prog = clamp(s.t / s.life, 0, 1);
     const t = easeOutCubic(prog);
+    const fade = 1 - prog;
     const p = s.p;
-    // 三段配色：劈=暖白、撩=青白、刺=亮白
-    const pal = s.idx === 0 ? ['248,232,205', '255,222,170'] : s.idx === 1 ? ['214,238,248', '180,232,255'] : ['248,243,231', '255,242,201'];
+    const style = s.style || { rgb: '239,230,210', bright: '255,248,230', tier: 0, hasWeapon: false };
+    const tint = style.rgb;
+    const bright = style.bright;
+    const tier = style.tier || 0;
+    const rng = mulberry32((s.seed || 1) >>> 0);
     ctx.save();
     ctx.translate(p.x, p.y - 2);
+    ctx.lineCap = 'round';
     if (s.kind === 'thrust') {
       ctx.rotate(s.face);
       const len = 20 + s.reach * t;
-      // 突进残影
-      ctx.globalAlpha = 0.3 * (1 - prog);
-      ctx.fillStyle = 'rgb(' + pal[0] + ')';
+      // 黑墨底 + 突进残影
+      ctx.globalAlpha = 0.3 * fade;
+      ctx.strokeStyle = 'rgba(8,11,15,0.95)';
+      ctx.lineWidth = 9 * (0.7 + 0.3 * fade);
       ctx.beginPath();
-      ctx.moveTo(0, -1.2);
-      ctx.lineTo(len * 0.82, -0.4);
-      ctx.lineTo(len * 0.82 + 6, 0);
-      ctx.lineTo(len * 0.82, 0.4);
-      ctx.lineTo(0, 1.2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 0.95 * (1 - prog * 0.5);
-      ctx.fillStyle = 'rgb(' + pal[0] + ')';
-      ctx.beginPath();
-      ctx.moveTo(4, -2.4);
-      ctx.lineTo(len, -0.8);
-      ctx.lineTo(len + 8, 0);
-      ctx.lineTo(len, 0.8);
-      ctx.lineTo(4, 2.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(' + pal[1] + ',0.95)';
-      ctx.lineWidth = 1.5;
+      ctx.moveTo(2, 0);
+      ctx.lineTo(len * 0.92, 0);
+      ctx.stroke();
+      ctx.globalAlpha = 0.18 * fade;
+      ctx.strokeStyle = 'rgba(' + tint + ',0.9)';
+      ctx.lineWidth = 13;
       ctx.beginPath();
       ctx.moveTo(6, 0);
-      ctx.lineTo(len - 4, 0);
+      ctx.lineTo(len * 0.72, 0);
       ctx.stroke();
-      // 刺：速度线 + 尖端亮点
-      ctx.globalAlpha = 0.38 * (1 - prog);
-      ctx.strokeStyle = 'rgba(' + pal[1] + ',0.8)';
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 3; i++) {
-        const off = (i - 1) * 7;
+      // 毛笔笔身：中段厚、尖端收
+      ctx.globalAlpha = 0.86 * (1 - prog * 0.4);
+      ctx.fillStyle = 'rgba(' + tint + ',0.72)';
+      ctx.beginPath();
+      ctx.moveTo(2, -1.5);
+      ctx.quadraticCurveTo(len * 0.42, -4.6, len * 0.86, -1.2);
+      ctx.lineTo(len + 7, 0);
+      ctx.lineTo(len * 0.86, 1.2);
+      ctx.quadraticCurveTo(len * 0.42, 4.6, 2, 1.5);
+      ctx.closePath();
+      ctx.fill();
+      // 亮刃
+      ctx.globalAlpha = 0.95 * fade;
+      ctx.strokeStyle = 'rgba(' + bright + ',0.95)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(len - 2, 0);
+      ctx.stroke();
+      // 飞白刷丝
+      for (let i = 0; i < 4; i++) {
+        const off = (i - 1.5) * 2.3;
+        ctx.globalAlpha = (0.18 + rng() * 0.18) * fade;
+        ctx.strokeStyle = 'rgba(' + (i % 2 ? bright : tint) + ',0.85)';
+        ctx.lineWidth = 0.9 + rng() * 0.8;
         ctx.beginPath();
-        ctx.moveTo(len * 0.35 + i * 7, off * 0.45);
-        ctx.lineTo(len * 0.95, off);
+        ctx.moveTo(8 + rng() * 10, off * 0.7);
+        ctx.lineTo(len * (0.55 + rng() * 0.35), off);
         ctx.stroke();
       }
-      ctx.globalAlpha = 0.9 * (1 - prog * 0.6);
-      ctx.fillStyle = 'rgb(' + pal[1] + ')';
+      // 尖端冲击弧 + 墨点
+      ctx.globalAlpha = 0.55 * fade;
+      ctx.strokeStyle = 'rgba(' + bright + ',0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(len * 0.88, 0, 9 + 7 * t, -0.85, 0.85);
+      ctx.stroke();
+      for (let i = 0; i < 4 + tier; i++) {
+        const a = (rng() - 0.5) * 0.5;
+        const rr = len + 4 + rng() * 18;
+        ctx.globalAlpha = (0.25 + rng() * 0.35) * fade;
+        ctx.fillStyle = 'rgba(' + (i % 3 === 0 ? '8,11,15' : bright) + ',0.9)';
+        ctx.beginPath();
+        ctx.arc(rr, Math.sin(a) * (4 + t * 8), 0.8 + rng() * 1.6, 0, TAU);
+        ctx.fill();
+      }
+      // 品级星屑
+      if (tier >= 2) {
+        const sparks = tier === 4 ? 9 : 4;
+        for (let i = 0; i < sparks; i++) {
+          const px = len * (0.15 + rng() * 0.95);
+          const py = (rng() - 0.5) * 20;
+          this.drawSparkle(ctx, px, py, 0.8 + rng() * 1.2, bright, (0.35 + rng() * 0.45) * fade);
+        }
+      }
+      // 尖端亮点
+      ctx.globalAlpha = 0.9 * fade;
+      ctx.fillStyle = 'rgba(' + bright + ',0.95)';
       ctx.beginPath();
       ctx.arc(len + 8, 0, 2.2 + 1.2 * t, 0, TAU);
       ctx.fill();
     } else {
-      const a0 = s.face - s.arc;
-      const cur = a0 + s.arc * 2 * t;
-      ctx.globalAlpha = 0.9 * (1 - prog * 0.5);
-      ctx.lineCap = 'round';
-      const layers = [
-        { rr: 0.74, lw: s.idx === 1 ? 9 : 8, col: 'rgba(' + pal[0] + ',0.9)' },
-        { rr: 0.88, lw: 5, col: 'rgba(' + pal[0] + ',0.65)' },
-        { rr: 1.0, lw: 2.6, col: 'rgba(' + pal[1] + ',0.85)' }
-      ];
-      for (let i = 0; i < layers.length; i++) {
-        const lay = layers[i];
-        ctx.strokeStyle = lay.col;
-        ctx.lineWidth = lay.lw * (0.6 + 0.4 * (1 - prog));
+      const dir = s.idx === 1 ? -1 : 1;
+      const ccw = dir < 0;
+      const a0 = s.face - dir * s.arc;
+      const cur = a0 + dir * s.arc * 2 * t;
+      const from = a0;
+      const span = cur - from;
+      const strokeArc = function (radius, a1, a2) {
+        if (Math.abs(a2 - a1) < 0.004) return;
         ctx.beginPath();
-        ctx.arc(0, 0, s.reach * lay.rr, a0, Math.max(a0 + 0.03, cur));
+        ctx.arc(0, 0, radius, a1, a2, ccw);
+        ctx.stroke();
+      };
+      // 黑墨底，压出飞白层次
+      ctx.globalAlpha = 0.3 * fade;
+      ctx.strokeStyle = 'rgba(8,11,15,0.92)';
+      ctx.lineWidth = s.idx === 1 ? 15 : 13;
+      strokeArc(s.reach * 0.9, from, cur);
+      // 拖尾残影
+      ctx.globalAlpha = 0.16 * fade;
+      ctx.strokeStyle = 'rgba(' + tint + ',0.9)';
+      ctx.lineWidth = s.idx === 1 ? 13 : 11;
+      strokeArc(s.reach * 0.88, from, from + span * 0.78);
+      strokeArc(s.reach * 0.8, from, from + span * 0.56);
+      // 彩色主笔：由细到厚再到尖，像一笔扫墨
+      ctx.globalAlpha = 0.88 * (1 - prog * 0.32);
+      for (let i = 0; i < 6; i++) {
+        const f0 = i / 6;
+        const f1 = (i + 1) / 6;
+        const prof = 0.28 + 0.72 * Math.sin(Math.PI * (f1 * 0.9 + 0.06));
+        ctx.lineWidth = (s.idx === 1 ? 9.2 : 8.4) * prof * (0.75 + 0.25 * fade);
+        ctx.strokeStyle = 'rgba(' + tint + ',' + (0.6 + 0.28 * f1).toFixed(2) + ')';
+        strokeArc(s.reach * (0.82 + 0.06 * f1), from + span * f0, from + span * (f1 + 0.02));
+      }
+      // 白亮刃口
+      ctx.globalAlpha = 0.92 * fade;
+      ctx.strokeStyle = 'rgba(' + bright + ',0.95)';
+      ctx.lineWidth = 2.5;
+      strokeArc(s.reach * 0.99, from + span * 0.16, cur);
+      // 飞白刷毛
+      for (let i = 0; i < 6; i++) {
+        const rr = s.reach * (0.72 + 0.3 * ((i + 1) / 7) + (rng() - 0.5) * 0.035);
+        const f = 0.1 + rng() * 0.15;
+        const e = 0.78 + rng() * 0.2;
+        const gapAt = 0.3 + rng() * 0.35;
+        ctx.globalAlpha = (0.18 + rng() * 0.26) * fade;
+        ctx.strokeStyle = 'rgba(' + (i % 2 ? bright : tint) + ',0.9)';
+        ctx.lineWidth = 0.9 + rng() * 1.1;
+        strokeArc(rr, from + span * f, from + span * (gapAt - 0.03));
+        strokeArc(rr, from + span * (gapAt + 0.04), from + span * e);
+      }
+      // 刷毛短刺
+      ctx.strokeStyle = 'rgba(' + tint + ',0.75)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 6; i++) {
+        const ang = from + span * (0.6 + rng() * 0.36);
+        const r0 = s.reach * (0.78 + rng() * 0.04);
+        const r1 = s.reach * (0.96 + rng() * 0.09);
+        ctx.globalAlpha = (0.22 + rng() * 0.22) * fade;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+        ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
         ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(' + pal[0] + ',0.45)';
-      ctx.lineWidth = 1.4;
-      for (let i = 0; i < 4; i++) {
-        const ang = a0 + (cur - a0) * (0.2 + i * 0.2);
+      // 横扫墨点
+      const drops = 4 + tier;
+      for (let i = 0; i < drops; i++) {
+        const ang = cur + dir * (rng() * 0.18);
+        const rr = s.reach * (1.02 + rng() * 0.18) + prog * 18;
+        ctx.globalAlpha = (0.28 + rng() * 0.4) * fade;
+        ctx.fillStyle = 'rgba(' + (i % 3 === 0 ? '8,11,15' : bright) + ',0.9)';
         ctx.beginPath();
-        ctx.arc(0, 0, s.reach * (1.05 + (i % 2) * 0.07), ang, ang + 0.14);
-        ctx.stroke();
-      }
-      // 挥砍残影
-      ctx.globalAlpha = 0.2 * (1 - prog);
-      ctx.strokeStyle = 'rgba(' + pal[0] + ',0.85)';
-      ctx.lineWidth = 11;
-      ctx.beginPath();
-      ctx.arc(0, 0, s.reach * 0.9, a0 - 0.12, Math.max(a0 - 0.1, cur - 0.16));
-      ctx.stroke();
-      // 弧尾飞白墨点
-      ctx.globalAlpha = 0.7 * (1 - prog);
-      ctx.fillStyle = '#f8f3e7';
-      for (let i = 0; i < 3; i++) {
-        const ang = cur + (i - 1) * 0.12;
-        const rr = s.reach * (1.02 + i * 0.04) + prog * 14;
-        ctx.beginPath();
-        ctx.arc(Math.cos(ang) * rr, Math.sin(ang) * rr, 1.8 - i * 0.3, 0, TAU);
+        ctx.arc(Math.cos(ang) * rr, Math.sin(ang) * rr * 0.85 + 3, 0.9 + rng() * 1.7, 0, TAU);
         ctx.fill();
       }
+      // 品级星屑
+      if (tier >= 2) {
+        const sparks = tier === 4 ? 9 : 4;
+        for (let i = 0; i < sparks; i++) {
+          const ang = from + span * (0.2 + rng() * 0.78);
+          const rr = s.reach * (0.72 + rng() * 0.36);
+          this.drawSparkle(ctx, Math.cos(ang) * rr, Math.sin(ang) * rr, 0.8 + rng() * 1.2, bright, (0.3 + rng() * 0.5) * fade);
+        }
+      }
+      // 收尾亮斑
+      ctx.globalAlpha = 0.7 * fade;
+      ctx.fillStyle = 'rgba(' + bright + ',0.95)';
+      ctx.beginPath();
+      ctx.arc(Math.cos(cur) * s.reach, Math.sin(cur) * s.reach, 1.6 + 1.2 * (1 - prog), 0, TAU);
+      ctx.fill();
     }
+    ctx.restore();
+  },
+
+  drawSparkle: function (ctx, x, y, size, rgb, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = 'rgba(' + rgb + ',0.95)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x - size * 2.4, y);
+    ctx.lineTo(x + size * 2.4, y);
+    ctx.moveTo(x, y - size * 2.4);
+    ctx.lineTo(x, y + size * 2.4);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(' + rgb + ',0.95)';
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.8, 0, TAU);
+    ctx.fill();
     ctx.restore();
   },
 
@@ -7746,6 +8115,11 @@ const Game = {
         hp.x - hp.w / 2, hp.y - 10, 'rgba(239,230,210,0.7)', null, 0, '10px ' + FONT_UI, 500, 'left');
       paintText(ctx, Math.ceil(p.hp) + ' / ' + p.maxHp,
         hp.x + hp.w / 2, hp.y - 10, 'rgba(239,230,210,0.95)', null, 0, '11px ' + FONT_UI, 700, 'right');
+      if (this.windT > 0) {
+        paintText(ctx, '踏风 · 下一刀 +35% · ' + this.windT.toFixed(1) + 's',
+          hp.x + hp.w / 2, hp.y - 27, 'rgba(159,230,255,0.95)', 'rgba(0,0,0,0.7)', 3,
+          '11px ' + FONT_BRUSH, 700, 'right');
+      }
       // 等级
       const lv = this.pd.level || 1;
       ctx.fillStyle = 'rgba(8,12,18,0.66)';
