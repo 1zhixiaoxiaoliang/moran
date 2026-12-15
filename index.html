@@ -457,6 +457,7 @@ const CONFIG = {
     duration: 0.20,
     iframes: 0.26,
     cooldown: 1.4,
+    healPct: 0.05,
     ghostEvery: 0.04,
     ghostLife: 0.24
   },
@@ -5063,6 +5064,8 @@ const Game = {
 
   state: 'title',
   portrait: false,
+  portraitHint: false,
+  pendingOrientationAction: null,
   worldT: 0,
   titleT: 0,
   runT: 0,
@@ -5148,6 +5151,9 @@ const Game = {
     this.resize();
     Input.init(this.canvas);
     Input.setMode('menu');
+    // 竖屏提示上的「开始」按钮：必须直接用 pointerdown 请求全屏/方向锁定
+    this.canvas.addEventListener('pointerdown', this.onPortraitPointer.bind(this), { passive: false });
+    window.addEventListener('keydown', this.onPortraitKey.bind(this));
 
     window.addEventListener('resize', this.resize.bind(this));
     window.addEventListener('orientationchange', function () { setTimeout(Game.resize.bind(Game), 120); });
@@ -5220,6 +5226,17 @@ const Game = {
     this.zoom = this.boss ? Math.max(CONFIG.camera.minZoom, this.baseZoom * 0.78) : this.baseZoom;
     this.buildVignette();
     this.layout();
+    if (!this.portrait) {
+      this.portraitHint = false;
+      const act = this.pendingOrientationAction;
+      if (act) {
+        this.pendingOrientationAction = null;
+        if (this.state === 'title') {
+          if (act === 'continue' && this.hasSave) this.beginRun();
+          else if (act === 'new') this.startNew();
+        }
+      }
+    }
   },
 
   /* 暗角烘焙成半分辨率小图，每帧只 drawImage，不再整屏画径向渐变 */
@@ -5325,6 +5342,87 @@ const Game = {
     if (this.hasSave) list.push({ id: 'continue', x: cx, y: y1, w: bw, h: bh, label: '继续' });
     list.push({ id: 'new', x: cx, y: this.hasSave ? y1 + 62 : y1, w: bw, h: bh, label: '新的开始' });
     return list;
+  },
+
+  /* 竖屏提示上的开始按钮：点下去请求横屏；成功后由 resize 自动开始 */
+  portraitButtons: function () {
+    const w = this.w, h = this.h;
+    const bw = Math.min(300, w - 64);
+    const bh = 54;
+    const cx = w / 2;
+    const y0 = Math.min(h - 175, h * 0.5 + 140);
+    const list = [];
+    if (this.state === 'title') {
+      if (this.hasSave) list.push({ id: 'continue', x: cx, y: y0, w: bw, h: bh, label: '继续游戏' });
+      list.push({ id: 'new', x: cx, y: y0 + (this.hasSave ? 68 : 0), w: bw, h: bh, label: this.hasSave ? '新的开始' : '开始游戏' });
+    } else {
+      list.push({ id: 'resume', x: cx, y: y0, w: bw, h: bh, label: '横屏继续' });
+    }
+    return list;
+  },
+
+  portraitStart: function (id) {
+    if (!this.portrait) return;
+    this.portraitHint = false;
+    this.pendingOrientationAction = (this.state === 'title' && (id === 'continue' || id === 'new')) ? id : null;
+    try {
+      Sfx.resume();
+      Sfx.play('click');
+    } catch (e) { /* noop */ }
+    this.requestLandscape();
+    const self = this;
+    setTimeout(function () {
+      if (self.portrait) self.portraitHint = true;
+    }, 900);
+  },
+
+  requestLandscape: function () {
+    const lock = function () {
+      try {
+        if (typeof screen !== 'undefined' && screen.orientation && screen.orientation.lock) {
+          const q = screen.orientation.lock('landscape');
+          if (q && q.catch) q.catch(function () {});
+        }
+      } catch (e) { /* noop */ }
+    };
+    try {
+      if (typeof document !== 'undefined' && !document.fullscreenElement &&
+          document.documentElement && document.documentElement.requestFullscreen) {
+        const p = document.documentElement.requestFullscreen();
+        if (p && p.then) p.then(lock, lock);
+        else lock();
+      } else {
+        lock();
+      }
+    } catch (e) {
+      lock();
+    }
+  },
+
+  onPortraitPointer: function (e) {
+    if (!this.portrait) return;
+    const list = this.portraitButtons();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (Math.abs(e.clientX - b.x) <= b.w / 2 && Math.abs(e.clientY - b.y) <= b.h / 2) {
+        if (e.cancelable && e.preventDefault) e.preventDefault();
+        this.portraitStart(b.id);
+        return;
+      }
+    }
+  },
+
+  onPortraitKey: function (e) {
+    if (!this.portrait) return;
+    const list = this.portraitButtons();
+    if (!list.length) return;
+    if (e.code === 'Enter' || e.code === 'Space') {
+      if (e.cancelable && e.preventDefault) e.preventDefault();
+      this.portraitStart(list[0].id);
+    } else if (e.code === 'KeyN' && this.state === 'title') {
+      if (e.cancelable && e.preventDefault) e.preventDefault();
+      this.portraitStart('new');
+    }
   },
 
   /* ---------------- 状态切换 ---------------- */
@@ -6823,7 +6921,7 @@ const Game = {
     if (this.boss) {
       return {
         x: w.ancient.x, y: w.ancient.y, label: '树妖', kind: 'boss', arrow: false,
-        hint: '树妖战：在它打中你的瞬间闪避，可以回气并让下一刀 +35%；找空隙反击。'
+        hint: '树妖战：在它打中你的瞬间闪避，可以回血 5%、回气并让下一刀 +35%；找空隙反击。'
       };
     }
     if (st === 0) {
@@ -6959,7 +7057,7 @@ const Game = {
     this.queueStory([
       '祭坛上压着一卷旧册，封皮写着《踏风诀》。',
       '你照册中图诀吐纳——身形忽轻，学会了【闪避】。',
-      '闪避：Shift / K 或右下「闪」；在无敌瞬间穿过攻击，会立刻刷新闪避，并让下一刀 +35%。',
+      '闪避：Shift / K 或右下「闪」；无敌瞬间穿过攻击，会回复 5% 生命、立刻刷新闪避，并让下一刀 +35%。',
       '林间空地中央的古树……似乎被什么惊醒了。'
     ]);
   },
@@ -7102,8 +7200,13 @@ const Game = {
     if (p.dodgeRefreshed) return;
     p.dodgeRefreshed = true;
     p.dodgeCd = 0;
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + Math.max(1, Math.round(p.maxHp * CONFIG.dodge.healPct)));
+    const healed = Math.max(0, Math.round(p.hp - before));
     this.windT = CONFIG.feel.windTime;
-    this.spawnDmgText(p.x, p.y - 42, '闪避成功 · 踏风 +35%', '#9fe6ff', true);
+    this.spawnDmgText(p.x, p.y - 42,
+      healed > 0 ? ('闪避成功 · +' + healed + ' 血 · 踏风 +35%') : '闪避成功 · 踏风 +35%',
+      '#9fe6ff', true);
     this.spawnImpact(p.x, p.y - 6, p.face + Math.PI, 28, '#9fe6ff');
     this.spawnSparks(p.x, p.y - 8, 8, '#bfefff');
     this.sfx('critCut');
@@ -8966,7 +9069,25 @@ const Game = {
     ctx.restore();
     paintText(ctx, '请旋转手机', cx, h / 2 + 40, THEME.paper, 'rgba(0,0,0,0.5)', 4, '26px ' + FONT_BRUSH, 700, 'center');
     paintText(ctx, '横屏游玩 · 墨刃 M1', cx, h / 2 + 66, 'rgba(239,230,210,0.6)', null, 0, '12px ' + FONT_UI, 500, 'center');
-    paintText(ctx, '旋转后自动继续', cx, h / 2 + 90, 'rgba(239,230,210,0.35)', null, 0, '10px ' + FONT_UI, 400, 'center');
+    // 竖屏直接点按钮：尝试自动横屏，成功后自动开始
+    const list = this.portraitButtons();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      ctx.fillStyle = 'rgba(10,16,22,0.78)';
+      roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14);
+      ctx.fill();
+      ctx.strokeStyle = i === 0 ? 'rgba(217,164,65,0.75)' : 'rgba(239,230,210,0.35)';
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14);
+      ctx.stroke();
+      paintText(ctx, b.label, b.x, b.y + 1, i === 0 ? '#f0d9a0' : THEME.paper, 'rgba(0,0,0,0.5)', 3, '22px ' + FONT_BRUSH, 700, 'center', 'middle');
+    }
+    if (list.length) {
+      const hy = list[list.length - 1].y + 57;
+      paintText(ctx, this.portraitHint ? '没转过去？打开手机「自动旋转」，再把手机横过来' : '点按钮会尝试自动切到横屏',
+        cx, hy, this.portraitHint ? 'rgba(255,180,120,0.85)' : 'rgba(239,230,210,0.38)', null, 0, '10px ' + FONT_UI, 500, 'center');
+      paintText(ctx, '也可以手动把手机横过来', cx, hy + 18, 'rgba(239,230,210,0.3)', null, 0, '9px ' + FONT_UI, 400, 'center');
+    }
   },
 
   drawFade: function (ctx) {
