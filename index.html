@@ -257,6 +257,31 @@ const CONFIG = {
 
   camera: { zoomRef: 250, minZoom: 1.45, maxZoom: 2.0 },
 
+  /* 打击感：顿帧 / 镜头踢动 / 缩放冲击（都是纯表现，不改伤害） */
+  feel: {
+    hitstopHeavy: 0.02,
+    hitstopKill: 0.05,
+    critHitstop: 1.35,
+    camKick: 3.2,
+    camKickHeavy: 6.0,
+    camKickKill: 5.0,
+    zoomPunch: 0.010,
+    zoomPunchHeavy: 0.022,
+    zoomPunchKill: 0.014,
+    kickDur: 0.14,
+    knock: {
+      imp: 240,
+      wisp: 205,
+      golem: 58,
+      eliteMul: 0.82,
+      heavyMul: 1.45,
+      critMul: 1.18,
+      blockMul: 0.35,
+      decay: 9,
+      duration: 0.28
+    }
+  },
+
   /* 新手村结界：椭圆，单位=瓦片 */
   village: { cx: 26.5, cy: 31, rx: 10, ry: 8.5 },
 
@@ -276,9 +301,9 @@ const CONFIG = {
     autoAim: 190,
     comboWindow: 0.45,
     combo: [
-      { name: '劈', mult: 1.0, windup: 0.05, active: 0.10, recover: 0.10, arc: 1.15, reach: 46, lunge: 170, hitstop: 0.04, shake: 3.5 },
-      { name: '撩', mult: 1.15, windup: 0.05, active: 0.11, recover: 0.12, arc: 1.25, reach: 50, lunge: 190, hitstop: 0.05, shake: 4.5 },
-      { name: '刺', mult: 1.8, windup: 0.08, active: 0.13, recover: 0.22, arc: 0.62, reach: 70, lunge: 430, hitstop: 0.09, shake: 8 }
+      { name: '劈', mult: 1.0, windup: 0.05, active: 0.10, recover: 0.10, arc: 1.15, reach: 46, lunge: 170, hitstop: 0.045, shake: 4.0 },
+      { name: '撩', mult: 1.15, windup: 0.05, active: 0.11, recover: 0.12, arc: 1.25, reach: 50, lunge: 190, hitstop: 0.06, shake: 5.0 },
+      { name: '刺', mult: 1.8, windup: 0.08, active: 0.13, recover: 0.22, arc: 0.62, reach: 70, lunge: 430, hitstop: 0.10, shake: 9.0 }
     ]
   },
 
@@ -869,9 +894,38 @@ const Sfx = (function () {
     swing1: function () { noise({ dur: 0.09, f: 2400, q: 0.8, vol: 0.09 }); tone({ f: 560, f2: 240, type: 'triangle', dur: 0.06, vol: 0.05 }); },
     swing2: function () { noise({ dur: 0.10, f: 2800, q: 0.8, vol: 0.10 }); tone({ f: 680, f2: 300, type: 'triangle', dur: 0.07, vol: 0.06 }); },
     swing3: function () { noise({ dur: 0.16, f: 3200, q: 0.7, vol: 0.13 }); tone({ f: 420, f2: 120, type: 'triangle', dur: 0.14, vol: 0.09 }); },
-    hit: function () { tone({ f: 210, f2: 90, type: 'square', dur: 0.08, vol: 0.14 }); noise({ dur: 0.05, f: 1800, vol: 0.09 }); },
-    crit: function () { tone({ f: 880, f2: 440, type: 'square', dur: 0.10, vol: 0.12 }); noise({ dur: 0.08, f: 2600, vol: 0.09 }); },
-    kill: function () { noise({ dur: 0.18, f: 1200, vol: 0.12 }); tone({ f: 320, f2: 90, type: 'triangle', dur: 0.14, vol: 0.10 }); },
+    hit: function () {
+      const p = 0.9 + Math.random() * 0.2;
+      tone({ f: 190 * p, f2: 75, type: 'square', dur: 0.09, vol: 0.15 });
+      tone({ f: 90, f2: 48, type: 'sine', dur: 0.11, vol: 0.17 });
+      noise({ dur: 0.05, f: 1500 + Math.random() * 500, vol: 0.10 });
+    },
+    hit3: function () {
+      tone({ f: 150, f2: 40, type: 'sine', dur: 0.20, vol: 0.24 });
+      tone({ f: 210, f2: 80, type: 'triangle', dur: 0.12, vol: 0.15 });
+      noise({ dur: 0.14, f: 900 + Math.random() * 400, q: 0.7, vol: 0.17 });
+    },
+    crit: function () {
+      tone({ f: 980, f2: 520, type: 'square', dur: 0.11, vol: 0.11 });
+      tone({ f: 160, f2: 55, type: 'sine', dur: 0.16, vol: 0.22 });
+      noise({ dur: 0.10, f: 2800, vol: 0.10 });
+      tone({ f: 1300, f2: 1800, type: 'triangle', dur: 0.10, vol: 0.055, delay: 0.02 });
+    },
+    kill: function () {
+      noise({ dur: 0.22, f: 1100, q: 0.8, vol: 0.15 });
+      tone({ f: 280, f2: 70, type: 'triangle', dur: 0.18, vol: 0.17 });
+      tone({ f: 110, f2: 45, type: 'sine', dur: 0.22, vol: 0.17 });
+    },
+    killBig: function () {
+      noise({ dur: 0.32, f: 800, q: 0.7, vol: 0.19 });
+      tone({ f: 240, f2: 50, type: 'triangle', dur: 0.30, vol: 0.22 });
+      tone({ f: 90, f2: 36, type: 'sine', dur: 0.36, vol: 0.20 });
+      tone({ f: 620, f2: 300, type: 'square', dur: 0.10, vol: 0.06 });
+    },
+    tear: function () {
+      noise({ dur: 0.13, f: 2400 + Math.random() * 700, q: 0.7, vol: 0.11 });
+      tone({ f: 480, f2: 160, type: 'triangle', dur: 0.08, vol: 0.045 });
+    },
     hurt: function () { tone({ f: 280, f2: 70, type: 'sawtooth', dur: 0.26, vol: 0.16 }); noise({ dur: 0.12, f: 700, vol: 0.08 }); },
     dead: function () { [320, 240, 180, 120].forEach(function (f, i) { tone({ f: f, type: 'sawtooth', dur: 0.26, vol: 0.12, delay: i * 0.12 }); }); },
     hop: function () { noise({ dur: 0.06, f: 1800, q: 1.4, vol: 0.05 }); },
@@ -3521,6 +3575,8 @@ class Imp {
     const t = g.worldT;
     const C = CONFIG.imp;
     const s = this.radius;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const wreck = hpFrac <= 0.34 ? 2 : hpFrac <= 0.67 ? 1 : 0;
     const sq = clamp(this.squash, -1, 1);
     const hopOff = this.hopT > 0 ? -Math.sin(Math.PI * (1 - this.hopT / C.hopTime)) * 7 : 0;
     const bob = this.hopT <= 0 ? Math.sin(t * 5 + this.t) * 1.2 : 0;
@@ -3541,7 +3597,15 @@ class Imp {
     ctx.save();
     ctx.globalAlpha = spawn;
     ctx.translate(this.x, yDraw);
-    if (this.hurtT > 0) ctx.translate(Math.sin(this.hurtT * 90) * 1.6, 0);
+    if (this.hurtT > 0) {
+      const hk = clamp(this.hurtT / 0.16, 0, 1);
+      const dir = this.hitDir != null ? this.hitDir : 0;
+      const kick = (this.hitKick || 0) * 7.0 * hk;
+      ctx.translate(Math.cos(dir) * kick + Math.sin(this.hurtT * 110) * 1.2, Math.sin(dir) * kick * 0.6);
+      ctx.rotate(Math.sin(this.hurtT * 80) * 0.06 * (this.hitKick || 1));
+      ctx.scale(1 + 0.12 * hk, 1 - 0.09 * hk);
+    }
+    if (wreck > 0) ctx.rotate(wreck === 2 ? -0.09 : -0.04);
     if (this.elite) {
       const aura = 0.35 + Math.sin(t * 4 + this.t) * 0.15;
       ctx.strokeStyle = 'rgba(217,164,65,' + aura.toFixed(2) + ')';
@@ -3572,31 +3636,106 @@ class Imp {
     ctx.strokeStyle = 'rgba(12,18,25,0.85)';
     ctx.lineWidth = 1.4;
     ctx.stroke();
+    // 残缺：纸身破口 + 墨裂
+    if (wreck >= 1) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(4, 3); ctx.lineTo(9, 9); ctx.lineTo(3, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(10,13,17,0.8)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-8, -1); ctx.lineTo(-2, 4);
+      ctx.moveTo(-5, 6); ctx.lineTo(0, 10);
+      ctx.stroke();
+    }
+    if (wreck >= 2) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(-9, 7); ctx.lineTo(-4, 3); ctx.lineTo(-1, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -1); ctx.lineTo(7, 2); ctx.lineTo(2, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
     // 符纸
     ctx.fillStyle = flash ? '#ffe0dc' : '#c8372d';
-    ctx.fillRect(-2.5, 1, 5, 9);
+    if (wreck >= 2) ctx.fillRect(-2.5, 4, 5, 5);
+    else ctx.fillRect(-2.5, 1, 5, 9);
     // 头
     ctx.fillStyle = flash ? '#ffffff' : (this.elite ? '#c9bda1' : '#cfc4ab');
     ctx.beginPath();
     ctx.arc(0, -9, 7, 0, TAU);
     ctx.fill();
+    if (wreck >= 1) {
+      ctx.strokeStyle = 'rgba(10,13,17,0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-4, -13); ctx.lineTo(-1, -9); ctx.lineTo(-3, -5);
+      ctx.stroke();
+    }
+    if (wreck >= 2) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(3, -15); ctx.lineTo(7, -12); ctx.lineTo(3, -8);
+      ctx.closePath();
+      ctx.fill();
+    }
     // 墨帽
     ctx.fillStyle = flash ? '#ffffff' : '#141b23';
     ctx.beginPath();
     ctx.arc(0, -10, 7.4, Math.PI, TAU);
     ctx.fill();
     ctx.fillRect(-8, -11, 16, 2.2);
+    if (wreck >= 2) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(3, -17); ctx.lineTo(9, -15); ctx.lineTo(8, -10); ctx.lineTo(4, -11);
+      ctx.closePath();
+      ctx.fill();
+    }
     // 眼睛
     ctx.fillStyle = '#e5523f';
     ctx.beginPath(); ctx.arc(-2.6, -8, 1.4, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(2.6, -8, 1.4, 0, TAU); ctx.fill();
+    if (wreck < 2) {
+      ctx.beginPath(); ctx.arc(2.6, -8, 1.4, 0, TAU); ctx.fill();
+    } else {
+      ctx.strokeStyle = 'rgba(10,13,17,0.85)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(1.2, -9.4); ctx.lineTo(4, -6.6);
+      ctx.moveTo(4, -9.4); ctx.lineTo(1.2, -6.6);
+      ctx.stroke();
+    }
     // 嘴
     ctx.fillStyle = '#141b23';
     ctx.fillRect(-2, -4.6, 4, 1.1);
     // 纸手
     ctx.fillStyle = body;
-    ctx.fillRect(-12, -2, 5, 8);
-    ctx.fillRect(7, -2, 5, 8);
+    if (wreck === 0) {
+      ctx.fillRect(-12, -2, 5, 8);
+      ctx.fillRect(7, -2, 5, 8);
+    } else if (wreck === 1) {
+      ctx.fillRect(-12, 0, 5, 6);
+      ctx.fillStyle = flash ? '#ffe0dc' : '#c8372d';
+      ctx.beginPath();
+      ctx.moveTo(7, 0); ctx.lineTo(12, 2); ctx.lineTo(8, 5);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = flash ? '#ffe0dc' : '#c8372d';
+      ctx.beginPath();
+      ctx.moveTo(-12, 2); ctx.lineTo(-7, 3); ctx.lineTo(-10, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(7, 1); ctx.lineTo(12, 3); ctx.lineTo(8, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
 
     // 精英名
@@ -3709,6 +3848,8 @@ class Wisp {
     const t = g.worldT;
     const bob = Math.sin(t * 2.2 + this.bob) * 4;
     const s = this.radius;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const wreck = hpFrac <= 0.34 ? 2 : hpFrac <= 0.67 ? 1 : 0;
     const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / 0.32, 0.1, 1) : 1;
     const yDraw = this.y - 14 + bob;
     if (this.spawnT > 0) {
@@ -3724,7 +3865,14 @@ class Wisp {
     ctx.save();
     ctx.globalAlpha = spawn;
     ctx.translate(this.x, yDraw);
-    if (this.hurtT > 0) ctx.translate(Math.sin(this.hurtT * 90) * 1.6, 0);
+    if (this.hurtT > 0) {
+      const hk = clamp(this.hurtT / 0.16, 0, 1);
+      const dir = this.hitDir != null ? this.hitDir : 0;
+      const kick = (this.hitKick || 0) * 6.2 * hk;
+      ctx.translate(Math.cos(dir) * kick + Math.sin(this.hurtT * 110) * 1.2, Math.sin(dir) * kick * 0.6);
+      ctx.rotate(Math.sin(this.hurtT * 70) * 0.07 * (this.hitKick || 1));
+      ctx.scale(1 + 0.10 * hk, 1 - 0.08 * hk);
+    }
     const wind = this.windup > 0;
     const pulse = wind ? 0.6 + Math.sin(t * 30) * 0.3 : 0.35;
     // 光晕
@@ -3752,18 +3900,44 @@ class Wisp {
     ctx.lineWidth = 1;
     roundRect(ctx, -8, -12, 16, 24, 2);
     ctx.stroke();
+    // 残缺：纸角撕裂 + 墨痕
+    if (wreck >= 1) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(4, -12); ctx.lineTo(8, -12); ctx.lineTo(8, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(10,13,17,0.75)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -6); ctx.lineTo(-1, 2);
+      ctx.moveTo(-4, 4); ctx.lineTo(0, 9);
+      ctx.stroke();
+    }
+    if (wreck >= 2) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(-8, 4); ctx.lineTo(-8, 12); ctx.lineTo(-2, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(1, -3); ctx.lineTo(7, 0); ctx.lineTo(3, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
     // 朱砂符文
     ctx.strokeStyle = wind ? '#e5523f' : '#c8372d';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, -8); ctx.lineTo(0, 6);
-    ctx.moveTo(-4, -3); ctx.lineTo(4, -3);
-    ctx.moveTo(-4, 2); ctx.lineTo(4, 2);
+    if (wreck < 2) { ctx.moveTo(-4, -3); ctx.lineTo(4, -3); }
+    if (wreck < 1) { ctx.moveTo(-4, 2); ctx.lineTo(4, 2); }
     ctx.stroke();
     ctx.restore();
 
     // 尾巴符火
-    for (let i = 0; i < 3; i++) {
+    const flameN = wreck === 2 ? 1 : (wreck === 1 ? 2 : 3);
+    for (let i = 0; i < flameN; i++) {
       const yy = 16 + i * 6 + Math.sin(t * 6 + i) * 2;
       ctx.fillStyle = 'rgba(229,82,63,' + (0.5 - i * 0.12).toFixed(2) + ')';
       ctx.beginPath();
@@ -4024,6 +4198,8 @@ class Golem {
     const t = g.worldT;
     const C = CONFIG.golem;
     const s = this.radius / 20;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const wreck = hpFrac <= 0.34 ? 2 : hpFrac <= 0.67 ? 1 : 0;
     const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / 0.32, 0.1, 1) : 1;
     if (this.spawnT > 0) {
       const k = clamp(1 - this.spawnT / 0.32, 0, 1);
@@ -4066,8 +4242,18 @@ class Golem {
     drawShadow(ctx, this.x, this.y + 10, 25 * s, 9 * s, 0.36 * spawn);
     ctx.save();
     ctx.globalAlpha = spawn;
-    ctx.translate(this.x + (this.hurtT > 0 ? Math.sin(this.hurtT * 90) * 2 : 0), this.y);
-    ctx.scale(s, s);
+    let gx = this.x, gy = this.y, gsx = s, gsy = s;
+    if (this.hurtT > 0) {
+      const hk = clamp(this.hurtT / 0.16, 0, 1);
+      const dir = this.hitDir != null ? this.hitDir : 0;
+      const kick = (this.hitKick || 0) * 6.8 * hk;
+      gx += Math.cos(dir) * kick + Math.sin(this.hurtT * 110) * 1.2;
+      gy += Math.sin(dir) * kick * 0.5;
+      gsx *= 1 + 0.06 * hk;
+      gsy *= 1 - 0.045 * hk;
+    }
+    ctx.translate(gx, gy);
+    ctx.scale(gsx, gsy);
     if (this.elite) {
       const aura = 0.32 + Math.sin(t * 3 + this.t) * 0.12;
       ctx.strokeStyle = 'rgba(217,164,65,' + aura.toFixed(2) + ')';
@@ -4122,6 +4308,26 @@ class Golem {
     ctx.fillStyle = 'rgba(255,150,80,' + clamp(eyeG, 0, 1).toFixed(2) + ')';
     ctx.fillRect(-7 + ex, -36 + bob + ey, 4.5, 2.4);
     ctx.fillRect(2.5 + ex, -36 + bob + ey, 4.5, 2.4);
+    // 残缺：更多裂石纹 + 缺角
+    if (wreck >= 1) {
+      ctx.strokeStyle = 'rgba(8,12,17,0.8)';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(5, -26 + bob); ctx.lineTo(9, -18 + bob); ctx.lineTo(3, -11 + bob); ctx.lineTo(7, -3 + bob);
+      ctx.moveTo(-14, -20 + bob); ctx.lineTo(-9, -13 + bob);
+      ctx.stroke();
+    }
+    if (wreck >= 2) {
+      ctx.fillStyle = '#0a0d11';
+      ctx.beginPath();
+      ctx.moveTo(17, armY + bob); ctx.lineTo(28, armY + bob); ctx.lineTo(23, armY + 11 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-9, -41 + bob); ctx.lineTo(-3, -36 + bob); ctx.lineTo(-7, -31 + bob);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
 
     if (this.elite) {
@@ -4641,6 +4847,11 @@ const Game = {
   shakeT: 0,
   shakeDur: 1,
   shakeMag: 0,
+  kickX: 0,
+  kickY: 0,
+  kickT: 0,
+  kickDur: 0.14,
+  zoomPunch: 0,
   freeze: 0,
   fade: 1,
   fadeTarget: 0,
@@ -4965,6 +5176,10 @@ const Game = {
     this.interactCd = 0;
     this.vendorLine = '';
     this.vendorTalkIdx = 0;
+    this.kickX = 0;
+    this.kickY = 0;
+    this.kickT = 0;
+    this.zoomPunch = 0;
     this.autoDrinkCd = 0;
     this.deathInfo = null;
     if (this.ui) {
@@ -5073,6 +5288,8 @@ const Game = {
     this.bossArenaToastT = Math.max(0, this.bossArenaToastT - dt);
     if (this.ui && this.ui.msgT > 0) this.ui.msgT = Math.max(0, this.ui.msgT - dt);
     this.shakeT = Math.max(0, this.shakeT - dt);
+    this.kickT = Math.max(0, this.kickT - dt);
+    this.zoomPunch = damp(this.zoomPunch, 0, 16, dt);
     this.comboPop = damp(this.comboPop, 0, 10, dt);
     this.fade = damp(this.fade, this.fadeTarget, 6, dt);
     this.updateMinimap(dt);
@@ -5435,15 +5652,18 @@ const Game = {
       this.comboTier = tier;
       this.sfx(tier >= 3 ? 'crit' : 'page');
       this.shake(tier * 1.8, 0.16);
+      this.spawnImpact(this.player.x, this.player.y - 8, 0, 30 + tier * 8, tier >= 3 ? '#ffd76a' : '#f6ead2');
+      this.kickCamera(this.player.face + Math.PI, 1.5 + tier, 0.12);
+      this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, 0.008 + tier * 0.004));
       this.vibrate(14);
     }
   },
 
-  spawnDmgText: function (x, y, text, color, crit) {
+  spawnDmgText: function (x, y, text, color, crit, heavy) {
     if (this.dmgTexts.length > 46) this.dmgTexts.shift();
     this.dmgTexts.push({
       x: x + rand(-6, 6), y: y, vy: -46 - (crit ? 16 : 0),
-      life: 0.72, max: 0.72, text: String(text), color: color || '#f4efe2', crit: !!crit
+      life: 0.72, max: 0.72, text: String(text), color: color || '#f4efe2', crit: !!crit, heavy: !!heavy
     });
   },
 
@@ -5466,14 +5686,56 @@ const Game = {
 
   onHit: function (e, step, idx, ang, res, crit) {
     res = res || { died: false, dealt: 0, reduced: false };
+    const F = CONFIG.feel;
+    const heavy = idx === 2;
     this.bumpCombo();
-    this.freeze = Math.max(this.freeze, (crit ? step.hitstop * 1.35 : step.hitstop) + (res.died ? step.hitstop * 0.4 : 0));
-    this.shake(step.shake * (crit ? 1.25 : 1), 0.14);
+    this.freeze = Math.max(this.freeze,
+      step.hitstop * (crit ? F.critHitstop : 1) +
+      (heavy ? F.hitstopHeavy : 0) +
+      (res.died ? F.hitstopKill : 0));
+    this.shake(step.shake * (crit ? 1.25 : 1) + (res.died ? 1.5 : 0), 0.16);
+    this.kickCamera(ang, (heavy ? F.camKickHeavy : F.camKick) + (crit ? 1.8 : 0) + (res.died ? F.camKickKill : 0), F.kickDur);
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch,
+      (heavy ? F.zoomPunchHeavy : F.zoomPunch) + (res.died ? F.zoomPunchKill : 0) + (crit ? 0.006 : 0)));
     const hx = e.x - Math.cos(ang) * 6;
     const hy = e.y - Math.sin(ang) * 6;
+    // 受击后仰 + 压扁：纯表现，不影响移动/硬直
+    if (e.type !== 'boss' && e !== this.world.dummy) {
+      e.hurtT = Math.max(e.hurtT || 0, crit ? 0.19 : 0.16);
+      e.hitDir = ang;
+      e.hitKick = (crit ? 1.6 : 1) * (res.reduced ? 0.3 : 1) * (e.type === 'golem' ? 0.55 : 1);
+    }
+    // 击退：纸人 / 符灵轻，石傀很重；暴击 / 第三击更远；死亡的不再推
+    if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem')) {
+      const K = F.knock;
+      const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : K.imp);
+      let power = base * (heavy ? K.heavyMul : 1) * (crit ? K.critMul : 1) * (e.elite ? K.eliteMul : 1);
+      if (res.reduced) power *= K.blockMul;
+      e.kbVx = Math.cos(ang) * power;
+      e.kbVy = Math.sin(ang) * power;
+      e.kbT = K.duration;
+    }
+    // 跨过 2/3、1/3 血量时掉纸屑/石屑，并进入更残缺的画法
+    if (!res.died && e.type !== 'boss') {
+      const frac = e.maxHp > 0 ? e.hp / e.maxHp : 1;
+      const stage = frac <= 0.34 ? 2 : frac <= 0.67 ? 1 : 0;
+      if (stage > (e.wreckShown || 0)) {
+        e.wreckShown = stage;
+        if (e.type === 'imp' || e.type === 'wisp') {
+          this.spawnPaperBurst(e.x, e.y - 6, 7 + stage * 4);
+          this.sfx('tear');
+        } else if (e.type === 'golem') {
+          this.spawnSparks(e.x, e.y - 12, 8, '#b9c4cc');
+        }
+      }
+    }
     this.spawnInkBurst(hx, hy, res.died ? 4 : 2, false);
     this.spawnImpact(e.x, e.y - 6, ang + Math.PI / 2, crit ? (e.type === 'boss' ? 40 : 34) : 26,
       crit ? '#ffd76a' : (e.type === 'boss' ? '#c9a46a' : (res.reduced ? '#c9d2d8' : '#f8f3e7')));
+    if (heavy || crit || res.died) {
+      this.spawnImpact(e.x, e.y - 6, 0, (heavy ? 46 : 34) + (res.died ? 6 : 0), crit ? '#ffe49a' : '#f8f3e7');
+    }
+    const dmgColor = crit ? '#ffd76a' : (heavy ? '#fff2c9' : '#f4efe2');
     if (res.reduced) {
       this.spawnSparks(hx, hy, 7, '#b9c4cc');
       this.spawnDmgText(e.x, e.y - (e.radius || 10) - 16, '铛 ' + res.dealt, '#b9c0c4', false);
@@ -5483,22 +5745,22 @@ const Game = {
         this.spawnParticle(hx + rand(-8, 8), hy + rand(-10, 10), rand(-120, 120), rand(-150, 20),
           rand(0.25, 0.55), i % 3 === 0 ? '#7c9a4a' : '#9a7b4f', rand(2, 4.5), i % 2 ? 'rect' : 'circle', 300, 3);
       }
-      this.spawnDmgText(e.x, e.y - 74, (crit ? '暴 ' : '') + res.dealt, crit ? '#ffd76a' : '#f4efe2', crit);
+      this.spawnDmgText(e.x, e.y - 74, (crit ? '暴 ' : '') + res.dealt, dmgColor, crit, heavy);
     } else {
       this.spawnPaperBurst(hx, hy, res.died ? 10 : 3);
       for (let i = 0; i < 3; i++) {
         this.spawnParticle(hx, hy, Math.cos(ang) * 90 + rand(-70, 70), Math.sin(ang) * 90 + rand(-90, 40),
           rand(0.12, 0.24), '#f8f3e7', rand(1.2, 2.2), 'circle', 200, 4);
       }
-      this.spawnDmgText(e.x, e.y - (e.radius || 10) - 16, (crit ? '暴 ' : '') + res.dealt, crit ? '#ffd76a' : '#f4efe2', crit);
+      this.spawnDmgText(e.x, e.y - (e.radius || 10) - 16, (crit ? '暴 ' : '') + res.dealt, dmgColor, crit, heavy);
     }
     if (this.stats && this.stats.lifesteal > 0 && res.dealt > 0 && this.player.hp > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + res.dealt * this.stats.lifesteal);
     }
     if (!res.reduced) {
-      if (crit) this.sfx('crit'); else if (!res.died) this.sfx('hit');
+      if (crit) this.sfx('crit'); else if (heavy) this.sfx('hit3'); else if (!res.died) this.sfx('hit');
     }
-    this.vibrate(crit ? 16 : 8);
+    this.vibrate(crit ? [16, 22, 16] : (heavy ? [12, 20] : 8));
   },
 
   onEnemyKilled: function (e, ang) {
@@ -5506,6 +5768,13 @@ const Game = {
     this.saveData.stats.kills = (this.saveData.stats.kills || 0) + 1;
     this.onWarmupKill();
     this.spawnInkSplat(e.x, e.y + 4, e.type === 'golem' ? 18 : 11);
+    const big = e.type === 'golem' || !!e.elite;
+    this.freeze = Math.max(this.freeze, big ? 0.12 : 0.045);
+    this.shake(big ? 8 : 4.5, big ? 0.26 : 0.15);
+    this.kickCamera(ang, big ? 9 : 4, 0.16);
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, big ? 0.035 : 0.016));
+    this.spawnImpact(e.x, e.y - 6, 0, big ? 56 : 36, big ? '#ffd76a' : '#f8f3e7');
+    if (big) this.spawnSparks(e.x, e.y - 10, 9, '#ffd76a');
     if (e.type === 'golem') {
       this.spawnSparks(e.x, e.y - 8, 12, '#b9c4cc');
       this.spawnInkBurst(e.x, e.y, 10, false);
@@ -5531,7 +5800,8 @@ const Game = {
     const tierNow = e.heatTier || 0;
     const respawnT = Math.max(CONFIG.spawn.respawnMin, CONFIG.spawn.respawn - CONFIG.spawn.respawnPerTier * tierNow);
     this.respawns.push({ t: respawnT });
-    this.sfx('kill');
+    this.sfx(big ? 'killBig' : 'kill');
+    this.vibrate(big ? [22, 40, 28] : [10, 28, 14]);
     if (this.stats && this.stats.killHeal > 0 && this.player.hp > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.stats.killHeal);
     }
@@ -5543,20 +5813,28 @@ const Game = {
   },
 
   onDummyHit: function (dummy, step, idx, dmg, crit) {
-    dummy.hitT = 0.12;
+    const F = CONFIG.feel;
+    const heavy = idx === 2;
+    const ang = Math.atan2(dummy.y - 22 - this.player.y, dummy.x - this.player.x);
+    dummy.hitT = Math.max(dummy.hitT || 0, crit ? 0.19 : 0.16);
     this.bumpCombo();
-    this.freeze = Math.max(this.freeze, 0.03);
-    this.shake(2.5, 0.1);
-    this.spawnSparks(dummy.x, dummy.y - 26, 5, '#d9a441');
-    if (dmg != null) this.spawnDmgText(dummy.x, dummy.y - 44, (crit ? '暴 ' : '') + dmg, crit ? '#ffd76a' : '#f4efe2', crit);
-    this.sfx(crit ? 'crit' : 'thud');
-    this.vibrate(6);
+    this.freeze = Math.max(this.freeze, step.hitstop * (crit ? F.critHitstop : 1) + (heavy ? F.hitstopHeavy : 0));
+    this.shake(step.shake * 0.55 + (crit ? 1.5 : 0), 0.12);
+    this.kickCamera(ang, (heavy ? F.camKickHeavy : F.camKick) * 0.6 + (crit ? 1 : 0), F.kickDur);
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, (heavy ? F.zoomPunchHeavy : F.zoomPunch) * 0.7 + (crit ? 0.004 : 0)));
+    this.spawnSparks(dummy.x, dummy.y - 26, heavy ? 9 : 5, '#d9a441');
+    this.spawnImpact(dummy.x, dummy.y - 22, 0, heavy || crit ? 38 : 24, crit ? '#ffd76a' : '#f8f3e7');
+    if (dmg != null) this.spawnDmgText(dummy.x, dummy.y - 44, (crit ? '暴 ' : '') + dmg, crit ? '#ffd76a' : (heavy ? '#fff2c9' : '#f4efe2'), crit, heavy);
+    this.sfx(crit ? 'crit' : heavy ? 'hit3' : 'thud');
+    this.vibrate(crit ? [14, 18] : heavy ? [10, 16] : 6);
   },
 
   onBoltCut: function (b) {
     this.bumpCombo();
     this.freeze = Math.max(this.freeze, 0.07);
     this.shake(5, 0.14);
+    this.kickCamera(Math.atan2(b.vy, b.vx), 3.5, 0.12);
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, 0.012));
     this.spawnSparks(b.x, b.y, 10, '#f8f3e7');
     this.spawnImpact(b.x, b.y, 0, 24, '#f8f3e7');
     this.spawnDmgText(b.x, b.y - 12, '斩符', '#f8f3e7', false);
@@ -5640,10 +5918,46 @@ const Game = {
   updateEnemies: function (dt) {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
-      if (!e.dead) e.update(dt, this);
+      if (!e.dead) {
+        e.update(dt, this);
+        if (!e.dead) this.applyEnemyKnockback(e, dt);
+      }
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (this.enemies[i].dead) this.enemies.splice(i, 1);
+    }
+  },
+
+  applyEnemyKnockback: function (e, dt) {
+    if (!(e.kbT > 0)) return;
+    e.kbT -= dt;
+    const w = this.world;
+    const rx = e.radius * 0.7;
+    const ry = e.radius * 0.5;
+    const nx = e.x + e.kbVx * dt;
+    if (!w.solidRect(nx - rx, e.y - ry, nx + rx, e.y + ry) &&
+        !(!w.insideBarrier(e.x, e.y) && w.insideBarrier(nx, e.y))) {
+      e.x = nx;
+    } else {
+      e.kbVx = 0;
+    }
+    const ny = e.y + e.kbVy * dt;
+    if (!w.solidRect(e.x - rx, ny - ry, e.x + rx, ny + ry) &&
+        !(!w.insideBarrier(e.x, e.y) && w.insideBarrier(e.x, ny))) {
+      e.y = ny;
+    } else {
+      e.kbVy = 0;
+    }
+    e.x = clamp(e.x, 40, w.w - 40);
+    e.y = clamp(e.y, 40, w.h - 40);
+    const d = Math.exp(-CONFIG.feel.knock.decay * dt);
+    e.kbVx *= d;
+    e.kbVy *= d;
+    e.sortY = e.y;
+    if (e.kbT <= 0 || Math.hypot(e.kbVx, e.kbVy) < 8) {
+      e.kbT = 0;
+      e.kbVx = 0;
+      e.kbVy = 0;
     }
   },
 
@@ -6494,6 +6808,9 @@ const Game = {
     this.spawnInkBurst(b.x, b.y, 14, false);
     this.spawnInkSplat(b.x, b.y + 14, 28);
     this.shake(16, 0.6);
+    this.freeze = Math.max(this.freeze, 0.2);
+    this.kickCamera(Math.atan2(b.y - this.player.y, b.x - this.player.x), 9, 0.24);
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, 0.04));
     this.sfx('golemSlam');
     this.vibrate([80, 60, 120]);
     this.spawnDrop('gold', b.x, b.y + 12, { gold: 100 });
@@ -6693,6 +7010,14 @@ const Game = {
     this.shakeT = Math.max(this.shakeT, dur);
   },
 
+  kickCamera: function (ang, mag, dur) {
+    if (!(mag > 0)) return;
+    this.kickX = Math.cos(ang) * mag;
+    this.kickY = Math.sin(ang) * mag;
+    this.kickT = Math.max(this.kickT, dur || CONFIG.feel.kickDur);
+    this.kickDur = Math.max(this.kickDur || 0.14, dur || CONFIG.feel.kickDur);
+  },
+
   updateCamera: function (dt) {
     const p = this.player;
     const vw = this.w / this.zoom;
@@ -6845,13 +7170,18 @@ const Game = {
       return;
     }
 
-    const zoom = this.zoom;
+    const zoom = this.zoom * (1 + clamp(this.zoomPunch, 0, 0.06));
     const vw = w / zoom, vh = h / zoom;
     let shx = 0, shy = 0;
     if (this.shakeT > 0 && this.shakeDur > 0) {
       const k = this.shakeT / this.shakeDur;
       shx = rand(-1, 1) * this.shakeMag * k;
       shy = rand(-1, 1) * this.shakeMag * k;
+    }
+    if (this.kickT > 0 && this.kickDur > 0) {
+      const kk = clamp(this.kickT / this.kickDur, 0, 1);
+      shx += this.kickX * kk * kk;
+      shy += this.kickY * kk * kk;
     }
     const camX = this.cam.x + shx;
     const camY = this.cam.y + shy;
@@ -7056,11 +7386,17 @@ const Game = {
     for (let i = 0; i < this.dmgTexts.length; i++) {
       const d = this.dmgTexts[i];
       const a = clamp(d.life / 0.25, 0, 1);
+      const age = d.max - d.life;
+      const pop = 1 + Math.max(0, 0.16 - age) * (d.crit ? 3.2 : 2.0);
+      const size = d.crit ? 16 : (d.heavy ? 15 : 12);
+      ctx.save();
       ctx.globalAlpha = a;
-      paintText(ctx, d.text, d.x, d.y, d.color, 'rgba(0,0,0,0.7)', d.crit ? 4 : 3,
-        (d.crit ? 16 : 12) + 'px ' + FONT_BRUSH, 700, 'center');
+      ctx.translate(d.x, d.y);
+      ctx.scale(pop, pop);
+      paintText(ctx, d.text, 0, 0, d.color, 'rgba(0,0,0,0.7)', d.crit ? 4 : 3,
+        size + 'px ' + FONT_BRUSH, 700, 'center');
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
   },
 
   drawAmbientNature: function (ctx, camX, camY, vw, vh) {
