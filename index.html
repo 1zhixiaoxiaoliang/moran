@@ -371,6 +371,9 @@ const CONFIG = {
 
   dialogue: { triggerDist: 60, reuseCd: 8 },
 
+  /* 交互按钮：靠近 NPC / 可交互物后按 E（或点「交」）才触发对话与语音 */
+  interact: { chief: 64, villager: 56, vendor: 78, manual: 64, ancient: 92, cooldown: 0.3 },
+
   save: { key: 'moran.save', bak: 'moran.save.bak', autosave: 10 },
 
   shop: { vendorName: '货郎', triggerDist: 72, reuseCd: 8 },
@@ -2569,7 +2572,7 @@ class World {
   }
 
   /* 大地图（点击小地图弹出） */
-  drawBigMap(ctx, x, y, w, h, player, enemies) {
+  drawBigMap(ctx, x, y, w, h, player, enemies, clue) {
     ctx.save();
     ctx.fillStyle = 'rgba(8,12,18,0.96)';
     roundRect(ctx, x, y, w, h, 14);
@@ -2649,6 +2652,25 @@ class World {
       ctx.arc(mx + e.x * s, my + e.y * s, 2.4, 0, TAU);
       ctx.fill();
     }
+    // 当前线索目标
+    if (clue && clue.x != null) {
+      const qx = mx + clue.x * s;
+      const qy = my + clue.y * s;
+      ctx.fillStyle = 'rgba(8,12,18,0.8)';
+      ctx.beginPath();
+      ctx.arc(qx, qy, 7, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,215,120,0.98)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(qx, qy, 7, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,215,120,0.98)';
+      ctx.beginPath();
+      ctx.arc(qx, qy, 2.4, 0, TAU);
+      ctx.fill();
+      paintText(ctx, clue.label, qx + 10, qy + 3, 'rgba(255,215,120,0.95)', 'rgba(0,0,0,0.65)', 2, '10px ' + FONT_UI, 600);
+    }
     // 玩家
     ctx.save();
     ctx.translate(mx + player.x * s, my + player.y * s);
@@ -2662,12 +2684,12 @@ class World {
     ctx.fill();
     ctx.restore();
 
-    paintText(ctx, '▲ 你   ● 妖物   ○ 村子（结界）', x + 22, y + h - 13, 'rgba(239,230,210,0.5)', null, 0, '10px ' + FONT_UI, 500);
+    paintText(ctx, '▲ 你   ● 妖物   ○ 村子（结界）   ◎ 线索', x + 22, y + h - 13, 'rgba(239,230,210,0.5)', null, 0, '10px ' + FONT_UI, 500);
     paintText(ctx, '北', mx + mw / 2, my - 6, 'rgba(239,230,210,0.6)', null, 0, '10px ' + FONT_UI, 600, 'center');
     ctx.restore();
   }
 
-  drawMinimap(ctx, x, y, r, player, enemies) {
+  drawMinimap(ctx, x, y, r, player, enemies, clue) {
     ctx.save();
     circlePath(ctx, x, y, r);
     ctx.clip();
@@ -2707,6 +2729,20 @@ class World {
       if (e.dead) continue;
       ctx.beginPath();
       ctx.arc(ox + e.x * scale, oy + e.y * scale, 1.6, 0, TAU);
+      ctx.fill();
+    }
+    // 当前线索目标
+    if (clue && clue.x != null) {
+      const qx = ox + clue.x * scale;
+      const qy = oy + clue.y * scale;
+      ctx.strokeStyle = 'rgba(255,215,120,0.95)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(qx, qy, 3.5, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,215,120,0.95)';
+      ctx.beginPath();
+      ctx.arc(qx, qy, 1.5, 0, TAU);
       ctx.fill();
     }
     // 玩家
@@ -4373,11 +4409,20 @@ class TreeBoss {
    ========================================================= */
 
 const VILLAGER_LINES = [
-  '听说北边山道夜里不太平……',
-  '货郎收旧刀剑，也卖还丹。',
-  '守护石旁坐一会儿，心里就踏实。',
-  '纸人和符灵都不进结界，放心。',
-  '石傀背上有一道旧伤，绕后打。'
+  [
+    '听说北边山道夜里不太平……',
+    '货郎收旧刀剑，也卖还丹。',
+    '守护石旁坐一会儿，心里就踏实。',
+    '纸人和符灵都不进结界，放心。',
+    '石傀背上有一道旧伤，绕后打。'
+  ],
+  [
+    '小郎君，出村当心林子里的雾。',
+    '符灵放出的符会飞，记得躲。',
+    '旧祭坛那边风大，别久留。',
+    '打来的旧物件，拿去给货郎看看。',
+    '守护石亮着，村里就安稳。'
+  ]
 ];
 
 const Game = {
@@ -4442,7 +4487,8 @@ const Game = {
   pendingStory: null,
   bossArenaToastT: 0,
   shopCd: 0,
-  vendorLocked: false,
+  interactTarget: null,
+  interactCd: 0,
   autoDrinkCd: 0,
   comboTier: 0,
   fieldKills: 0,
@@ -4618,11 +4664,7 @@ const Game = {
       joystick: { x: 104, y: h - 96, base: 46, knob: 18 },
       attack: { x: w - 70, y: h - 70, r: 48 },
       dash: { id: 'dash', x: w - 162, y: h - 56, r: 24 },
-      skills: [
-        { id: 'skill1', x: w - 178, y: h - 152, r: 28 },
-        { id: 'skill2', x: w - 92, y: h - 170, r: 32 },
-        { id: 'skill3', x: w - 266, y: h - 118, r: 26 }
-      ],
+      interact: { id: 'interact', x: w - 164, y: h - 124, r: 30 },
       dialogue: { x: 40, y: h - 196, w: w - 80, h: 150 },
       title: this.titleButtons(w, h),
       titleMute: { id: 'titlemute', x: w - 40, y: 38, r: 18 }
@@ -4645,8 +4687,7 @@ const Game = {
     }
     L.settingsPanel = { x: spX, y: spY, w: spW, h: spH, rows: rows };
     this.L = L;
-    const buttons = [L.minimap, L.settings, L.sound, L.dash]
-      .concat(icons).concat(L.skills);
+    const buttons = [L.minimap, L.settings, L.sound, L.dash, L.interact].concat(icons);
     Input.uiButtons = buttons.map(function (b) { return { id: b.id, x: b.x, y: b.y, r: b.r }; });
     return L;
   },
@@ -4737,7 +4778,8 @@ const Game = {
     this.confirmClear = 0;
     this.leftVillage = false;
     this.shopCd = 6;
-    this.vendorLocked = false;
+    this.interactTarget = null;
+    this.interactCd = 0;
     this.autoDrinkCd = 0;
     this.deathInfo = null;
     if (this.ui) {
@@ -4838,6 +4880,7 @@ const Game = {
     this.titleT += dt;
     this.toastT = Math.max(0, this.toastT - dt);
     this.dialogueCd = Math.max(0, this.dialogueCd - dt);
+    this.interactCd = Math.max(0, this.interactCd - dt);
     this.prayCd = Math.max(0, this.prayCd - dt);
     this.shopCd = Math.max(0, this.shopCd - dt);
     this.autoDrinkCd = Math.max(0, this.autoDrinkCd - dt);
@@ -4929,11 +4972,9 @@ const Game = {
     }
     this.updateDrops(dt);
     this.updateVillageLife(dt);
-    this.updateQuest(dt);
     this.updateFieldHeat(dt);
     this.updateAutoDrink();
     this.updateBarrier();
-    this.updateDialogueTrigger();
     this.updatePrayer();
     this.updateParticles(dt);
     this.updateDmgTexts(dt);
@@ -4945,6 +4986,8 @@ const Game = {
     this.updateCamera(dt);
     this.checkDeath();
     this.autosaveTick(dt);
+    this.updateInteractTarget();
+    if (Input.isPressed('KeyE') || Input.isPressed('KeyF')) this.doInteract();
     Input.endFrame();
   },
 
@@ -4998,6 +5041,11 @@ const Game = {
     if (id === 'potion') { this.openMenu('potion'); return; }
     if (id === 'quest') { this.openOverlay('quest'); return; }
     if (id === 'dash') { this.tryDodge(); return; }
+    if (id === 'interact') {
+      this.updateInteractTarget();
+      this.doInteract();
+      return;
+    }
     if (id === 'skill1' || id === 'skill2' || id === 'skill3') { this.toast('技能（M3+）后续开放'); return; }
   },
 
@@ -5049,7 +5097,6 @@ const Game = {
 
   closeOverlay: function () {
     if (!this.overlay) return;
-    if (this.overlay === 'shop') this.vendorLocked = true;
     if (this.overlay === 'fusion') {
       this.overlay = 'menu';
       this.ui.fusionBase = null;
@@ -5496,14 +5543,6 @@ const Game = {
     }
   },
 
-  updateDialogueTrigger: function () {
-    if (this.dialogueCd > 0) return;
-    const c = this.world.chief;
-    if (dist(this.player.x, this.player.y, c.x, c.y) < CONFIG.dialogue.triggerDist) {
-      this.openDialogue();
-    }
-  },
-
   openDialogue: function () {
     const flags = this.saveData.flags;
     const stage = flags.questStage || 0;
@@ -5513,6 +5552,7 @@ const Game = {
     if (first) {
       lines = [
         '小郎君，这里是山下的村子，结界护着，妖物进不来。',
+        '靠近人后按右下「交」或键盘 E，再与人搭话；迷路就跟着金色箭头走。',
         '趁手的家伙还没着落？先去那木桩上练两下。',
         '一劈、二撩、三刺——三段连起来最顺，第三下最重。',
         '出了结界就是山林，纸人和符灵都在那儿；打不过就跑回来。',
@@ -5981,20 +6021,6 @@ const Game = {
           v.sortY = v.y;
         }
       }
-      if (p.hp > 0 && v.sayCd <= 0 && dist(p.x, p.y, v.x, v.y) < 46) {
-        v.say = VILLAGER_LINES[(i + Math.floor(this.worldT / 9)) % VILLAGER_LINES.length];
-        v.sayT = 2.8;
-        v.sayCd = 10;
-      }
-    }
-    const vd = this.world.vendor;
-    if (vd) {
-      const dd = dist(p.x, p.y, vd.x, vd.y);
-      if (dd > CONFIG.shop.triggerDist + 26) this.vendorLocked = false;
-      if (!this.vendorLocked && p.hp > 0 && dd < CONFIG.shop.triggerDist) {
-        this.vendorLocked = true;
-        this.openOverlay('shop');
-      }
     }
   },
 
@@ -6028,16 +6054,134 @@ const Game = {
     this.pendingStory = { lines: lines, onClose: onClose || null, name: name || null };
   },
 
-  updateQuest: function (dt) {
-    if (this.pendingStory || this.boss || this.state !== 'play') return;
-    const flags = this.saveData.flags;
-    if (flags.questStage === 3) {
-      const m = this.world.manual;
-      if (m && dist(this.player.x, this.player.y, m.x, m.y - 14) < 48) this.pickManual();
-    } else if (flags.questStage === 4 && !flags.bossDefeated) {
-      const a = this.world.ancient;
-      if (a && dist(this.player.x, this.player.y, a.x, a.y) < CONFIG.boss.triggerDist) this.triggerBoss();
+  /* ---------------- 交互按钮 / 线索指引 ---------------- */
+  getClueInfo: function () {
+    const flags = this.saveData && this.saveData.flags;
+    if (!flags || !this.world) return null;
+    const w = this.world;
+    const st = flags.questStage || 0;
+    const kills = flags.quest1Kills || 0;
+    if (this.boss) {
+      return {
+        x: w.ancient.x, y: w.ancient.y, label: '树妖', kind: 'boss', arrow: false,
+        hint: '树妖战：在它打中你的瞬间闪避，可以立刻刷新闪避；找空隙反击。'
+      };
     }
+    if (st === 0) {
+      return {
+        x: w.chief.x, y: w.chief.y, label: '村长', kind: 'chief',
+        hint: '先找村长交谈：他就在守护石旁，靠近后按「交」或 E。'
+      };
+    }
+    if (st === 1) {
+      let best = null, bd = Infinity;
+      const px = this.player.x, py = this.player.y;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (e.dead || e.spawnT > 0) continue;
+        if (w.insideBarrier(e.x, e.y)) continue;
+        const d = dist(px, py, e.x, e.y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      const hint = '出村北结界，在山林里击败 20 只小怪（当前 ' + Math.min(kills, CONFIG.quest.warmupKills) +
+        '/' + CONFIG.quest.warmupKills + '）。跟着金色箭头走。';
+      if (best) return { x: best.x, y: best.y, label: '小怪', kind: 'enemy', ref: best, hint: hint };
+      return { x: 26 * 32, y: 15 * 32, label: '山林', kind: 'area', hint: hint };
+    }
+    if (st === 2) {
+      return {
+        x: w.chief.x, y: w.chief.y, label: '村长', kind: 'chief',
+        hint: '练手完成，回村找村长（靠近后按「交」或 E）。'
+      };
+    }
+    if (st === 3) {
+      return {
+        x: w.manual.x, y: w.manual.y - 14, label: '《踏风诀》', kind: 'manual',
+        hint: '去村北林间空地的旧祭坛，靠近《踏风诀》后按「交」或 E 拾取。'
+      };
+    }
+    if (st === 4 && !flags.bossDefeated) {
+      return {
+        x: w.ancient.x, y: w.ancient.y, label: '古树', kind: 'ancient',
+        hint: '到林间空地中央的古树旁按「交」或 E 迎战树妖；打不过就退回结界。'
+      };
+    }
+    return {
+      x: null, y: null, label: '', kind: 'done', arrow: false,
+      hint: '主线已完成：树妖已除。可以继续在山林刷凶潮、刷装备。'
+    };
+  },
+
+  updateInteractTarget: function () {
+    if (this.state !== 'play' || this.overlay || this.pendingStory || this.boss || !this.player || this.player.hp <= 0) {
+      this.interactTarget = null;
+      return null;
+    }
+    const p = this.player, w = this.world, flags = this.saveData.flags;
+    let best = null;
+    function consider(c) {
+      const d = dist(p.x, p.y, c.x, c.y);
+      if (d <= c.range && (!best || c.prio > best.prio || (c.prio === best.prio && d < best.d))) {
+        c.d = d;
+        best = c;
+      }
+    }
+    consider({ kind: 'chief', x: w.chief.x, y: w.chief.y, range: CONFIG.interact.chief, label: '交谈', prio: 3 });
+    const vs = w.villagers || [];
+    for (let i = 0; i < vs.length; i++) {
+      consider({ kind: 'villager', x: vs[i].x, y: vs[i].y, range: CONFIG.interact.villager, label: '交谈', ref: vs[i], index: i, prio: 1 });
+    }
+    if (w.vendor) consider({ kind: 'vendor', x: w.vendor.x, y: w.vendor.y, range: CONFIG.interact.vendor, label: '交易', prio: 2 });
+    if ((flags.questStage || 0) === 3 && w.manual) {
+      consider({ kind: 'manual', x: w.manual.x, y: w.manual.y - 14, range: CONFIG.interact.manual, label: '拾取', prio: 3 });
+    }
+    if ((flags.questStage || 0) === 4 && !flags.bossDefeated && w.ancient) {
+      consider({ kind: 'ancient', x: w.ancient.x, y: w.ancient.y, range: CONFIG.interact.ancient, label: '迎战', prio: 3 });
+    }
+    this.interactTarget = best;
+    return best;
+  },
+
+  doInteract: function () {
+    if (this.state !== 'play' || this.overlay || this.pendingStory || this.interactCd > 0 || this.boss) return false;
+    const t = this.interactTarget || this.updateInteractTarget();
+    if (!t) return false;
+    this.interactCd = CONFIG.interact.cooldown;
+    if (t.kind === 'chief') {
+      this.interactTarget = null;
+      this.openDialogue();
+      return true;
+    }
+    if (t.kind === 'villager') {
+      this.talkVillager(t.ref, t.index);
+      return true;
+    }
+    if (t.kind === 'vendor') {
+      this.interactTarget = null;
+      this.openOverlay('shop');
+      return true;
+    }
+    if (t.kind === 'manual') {
+      this.interactTarget = null;
+      this.pickManual();
+      return true;
+    }
+    if (t.kind === 'ancient') {
+      this.interactTarget = null;
+      this.triggerBoss();
+      return true;
+    }
+    return false;
+  },
+
+  talkVillager: function (v, index) {
+    const arr = VILLAGER_LINES[(index || 0) % VILLAGER_LINES.length];
+    if (!arr || !arr.length) return;
+    const k = v.talkIdx || 0;
+    v.talkIdx = (k + 1) % arr.length;
+    v.say = arr[k % arr.length];
+    v.sayT = 3.8;
+    Sfx.play('dialogue');
   },
 
   pickManual: function () {
@@ -6559,6 +6703,7 @@ const Game = {
     }
     if (this.state === 'play' && !this.overlay) {
       this.drawControls(ctx, L);
+      this.drawClueArrow(ctx, L);
     }
     if (this.overlay) this.drawOverlay(ctx, L);
     if (this.state === 'dialogue') this.drawDialogue(ctx, L);
@@ -6754,23 +6899,31 @@ const Game = {
     const p = this.player;
     const w = this.world;
     const camTop = this.cam.y - (this.h / this.zoom) / 2 + 16;
+    const it = this.interactTarget;
     if (dist(p.x, p.y, w.stone.x, w.stone.y) < 150 && w.stone.y - 82 > camTop) {
       paintText(ctx, '守护石', w.stone.x, w.stone.y - 82, 'rgba(126,224,255,0.8)', 'rgba(0,0,0,0.65)', 3, '11px ' + FONT_BRUSH, 600, 'center');
     }
     if (dist(p.x, p.y, w.chief.x, w.chief.y) < 150 && w.chief.y - 44 > camTop) {
-      paintText(ctx, '村长', w.chief.x, w.chief.y - 44, 'rgba(239,230,210,0.8)', 'rgba(0,0,0,0.65)', 3, '11px ' + FONT_BRUSH, 600, 'center');
+      const nm = it && it.kind === 'chief' ? '村长 · 交谈' : '村长';
+      paintText(ctx, nm, w.chief.x, w.chief.y - 44, 'rgba(239,230,210,0.8)', 'rgba(0,0,0,0.65)', 3, '11px ' + FONT_BRUSH, 600, 'center');
     }
     if (dist(p.x, p.y, w.dummy.x, w.dummy.y) < 150 && w.dummy.y - 52 > camTop) {
       paintText(ctx, '木桩', w.dummy.x, w.dummy.y - 52, 'rgba(239,230,210,0.55)', 'rgba(0,0,0,0.6)', 3, '10px ' + FONT_BRUSH, 500, 'center');
     }
     // 货郎
     if (w.vendor && dist(p.x, p.y, w.vendor.x, w.vendor.y) < 120 && w.vendor.y - 72 > camTop) {
-      paintText(ctx, '货郎 · 点击靠近', w.vendor.x, w.vendor.y - 74, 'rgba(217,164,65,0.85)', 'rgba(0,0,0,0.65)', 3, '11px ' + FONT_BRUSH, 600, 'center');
+      const vt = it && it.kind === 'vendor' ? '货郎 · 交易' : '货郎';
+      paintText(ctx, vt, w.vendor.x, w.vendor.y - 74, 'rgba(217,164,65,0.85)', 'rgba(0,0,0,0.65)', 3, '11px ' + FONT_BRUSH, 600, 'center');
     }
     // 村民气泡
     const vs = w.villagers || [];
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
+      if (dist(p.x, p.y, v.x, v.y) < 150 && v.y - 44 > camTop) {
+        const talk = it && it.kind === 'villager' && it.ref === v;
+        paintText(ctx, talk ? '村民 · 交谈' : '村民', v.x, v.y - 44,
+          talk ? 'rgba(255,215,120,0.95)' : 'rgba(239,230,210,0.65)', 'rgba(0,0,0,0.65)', 3, '10px ' + FONT_BRUSH, 600, 'center');
+      }
       if (v.sayT > 0 && v.say) this.drawBubble(ctx, v.x, v.y - 46, v.say, camTop);
     }
     // 木牌
@@ -6781,9 +6934,22 @@ const Game = {
         this.drawBubble(ctx, sg.x, sg.y - 44, sg.signText, camTop, true);
       }
     }
+    // 可交互对象脚下的金色提示圈
+    if (it) {
+      let rx = it.x, ry = it.y + 5, ew = 20, eh = 8;
+      if (it.kind === 'manual' && w.manual) { rx = w.manual.x; ry = w.manual.y + 12; ew = 18; eh = 7; }
+      else if (it.kind === 'ancient' && w.ancient) { rx = w.ancient.x; ry = w.ancient.y + 14; ew = 38; eh = 13; }
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,215,120,' + (0.5 + Math.sin(this.worldT * 6) * 0.22).toFixed(2) + ')';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, ew, eh, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
     // 主线标记
     const flags = this.saveData.flags;
-    if (flags.questStage === 2 && w.chief.y - 56 > camTop) {
+    if ((flags.questStage === 0 || flags.questStage === 2) && w.chief.y - 56 > camTop) {
       paintText(ctx, '!', w.chief.x, w.chief.y - 56, '#ffd76a', 'rgba(0,0,0,0.75)', 4, '18px ' + FONT_BRUSH, 800, 'center');
     }
     if (flags.questStage === 3 && w.manual && w.manual.y - 40 > camTop) {
@@ -6794,6 +6960,80 @@ const Game = {
       const pulse = 0.58 + Math.sin(this.worldT * 3) * 0.25;
       paintText(ctx, '千年古树 · 妖气', w.ancient.x, w.ancient.y - 116, 'rgba(255,170,110,' + pulse.toFixed(2) + ')', 'rgba(0,0,0,0.7)', 4, '12px ' + FONT_BRUSH, 700, 'center');
     }
+    // 线索目标的金色标记（屏幕外由 drawClueArrow 用边缘箭头指路）
+    const clue = this.getClueInfo();
+    if (clue && clue.x != null && clue.arrow !== false && !this.boss) {
+      let mx = clue.x, my = clue.y - 40, clabel = '';
+      if (clue.kind === 'chief') { mx = w.chief.x; my = w.chief.y - 78; }
+      else if (clue.kind === 'manual' && w.manual) { mx = w.manual.x; my = w.manual.y - 60; }
+      else if (clue.kind === 'ancient' && w.ancient) { mx = w.ancient.x; my = w.ancient.y - 136; }
+      else if (clue.kind === 'enemy' && clue.ref) { mx = clue.ref.x; my = clue.ref.y - (clue.ref.radius || 12) - 34; clabel = '小怪'; }
+      else if (clue.kind === 'area') { my = clue.y - 54; clabel = '山林'; }
+      const camL = this.cam.x - (this.w / this.zoom) / 2 - 40;
+      const camR = this.cam.x + (this.w / this.zoom) / 2 + 40;
+      if (mx > camL && mx < camR) {
+        const bob = Math.sin(this.worldT * 4.5) * 2.5;
+        ctx.save();
+        ctx.translate(mx, my + bob);
+        ctx.fillStyle = 'rgba(255,215,120,0.95)';
+        ctx.strokeStyle = 'rgba(70,45,10,0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-7, -6); ctx.lineTo(7, -6); ctx.lineTo(0, 5); ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        if (clabel) paintText(ctx, clabel, mx, my - 14 + bob, 'rgba(255,215,120,0.95)', 'rgba(0,0,0,0.7)', 3, '11px ' + FONT_BRUSH, 700, 'center');
+      }
+    }
+  },
+
+  /* 当前线索目标在屏幕外时，在屏幕边缘画金色指路箭头 */
+  drawClueArrow: function (ctx, L) {
+    if (this.state !== 'play' || this.overlay || this.boss) return;
+    const clue = this.getClueInfo();
+    if (!clue || clue.x == null || clue.arrow === false) return;
+    const w = this.w, h = this.h, zoom = this.zoom;
+    const sx = (clue.x - this.cam.x) * zoom + w / 2;
+    const sy = (clue.y - this.cam.y) * zoom + h / 2;
+    if (sx > 46 && sx < w - 46 && sy > 70 && sy < h - 88) return;
+    const cx = w / 2, cy = h / 2;
+    const ang = Math.atan2(sy - cy, sx - cx);
+    const rx = w / 2 - 62, ry = h / 2 - 78;
+    const ax = cx + Math.cos(ang) * rx;
+    const ay = cy + Math.sin(ang) * ry;
+    const bob = Math.sin(this.worldT * 4) * 2;
+    ctx.save();
+    ctx.translate(ax, ay + bob);
+    ctx.fillStyle = 'rgba(8,12,18,0.74)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,215,120,0.88)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, TAU);
+    ctx.stroke();
+    ctx.rotate(ang);
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-5, -7);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-5, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    const distM = Math.max(1, Math.round(dist(this.player.x, this.player.y, clue.x, clue.y) / 32));
+    const label = clue.label + ' ' + distM + 'm';
+    ctx.font = '600 11px ' + FONT_UI;
+    const tw = ctx.measureText(label).width + 18;
+    const lx = clamp(ax - tw / 2, 8, w - tw - 8);
+    const ly = clamp(ay + bob + (Math.sin(ang) >= 0 ? -40 : 34) - 11, 70, h - 70);
+    ctx.fillStyle = 'rgba(8,12,18,0.74)';
+    roundRect(ctx, lx, ly, tw, 22, 11);
+    ctx.fill();
+    paintText(ctx, label, lx + tw / 2, ly + 11, 'rgba(255,215,120,0.96)', null, 0, '11px ' + FONT_UI, 600, 'center', 'middle');
   },
 
   /* 小地图离屏缓存：每 0.12s 重画一次，避免每帧裁剪 + 画一堆形状 */
@@ -6820,7 +7060,7 @@ const Game = {
     g.save();
     g.scale(scale, scale);
     g.translate(14, 14);
-    this.world.drawMinimap(g, r, r, r, this.player, this.enemies);
+    this.world.drawMinimap(g, r, r, r, this.player, this.enemies, this.getClueInfo());
     g.restore();
   },
 
@@ -6833,7 +7073,7 @@ const Game = {
       const mr = L.minimap.r + 14;
       ctx.drawImage(this.miniCanvas, L.minimap.x - mr, L.minimap.y - mr, mr * 2, mr * 2);
     } else {
-      this.world.drawMinimap(ctx, L.minimap.x, L.minimap.y, L.minimap.r, p, this.enemies);
+      this.world.drawMinimap(ctx, L.minimap.x, L.minimap.y, L.minimap.r, p, this.enemies, this.getClueInfo());
     }
     // 设置 / 声音
     this.drawIcon(ctx, L.settings.x, L.settings.y, L.settings.r, '设');
@@ -6927,11 +7167,16 @@ const Game = {
       const qflags = this.saveData.flags;
       const qst = qflags.questStage || 0;
       let qline = '';
-      if (qst === 1) qline = '任务 · 练手 ' + (qflags.quest1Kills || 0) + '/' + CONFIG.quest.warmupKills;
+      if (qst === 0) qline = '线索 · 找村长';
+      else if (qst === 1) qline = '任务 · 练手 ' + (qflags.quest1Kills || 0) + '/' + CONFIG.quest.warmupKills;
       else if (qst === 2) qline = '任务 · 回村找村长';
-      else if (qst === 3) qline = '任务 · 寻找《踏风诀》（林间空地北侧祭坛）';
-      else if (qst === 4) qline = '任务 · 击败树妖（空地中央古树）';
+      else if (qst === 3) qline = '任务 · 寻找《踏风诀》';
+      else if (qst === 4) qline = '任务 · 击败树妖';
       else if (qst === 5) qline = '主线完成 · 树妖已除';
+      const clueNow = this.getClueInfo();
+      if (qline && clueNow && clueNow.x != null && clueNow.arrow !== false) {
+        qline += ' · ' + Math.max(1, Math.round(dist(p.x, p.y, clueNow.x, clueNow.y) / 32)) + 'm';
+      }
       if (qline) {
         ctx.font = '10px ' + FONT_UI;
         const qw = ctx.measureText(qline).width + 18;
@@ -7089,24 +7334,37 @@ const Game = {
     paintText(ctx, '闪', d.x, d.y + 1, learned ? (ready ? 'rgba(190,240,255,0.95)' : 'rgba(190,240,255,0.45)') : 'rgba(239,230,210,0.36)', null, 0, '19px ' + FONT_BRUSH, 700, 'center', 'middle');
     paintText(ctx, learned ? (cd > 0 ? cd.toFixed(1) : 'Shift') : '未学', d.x, d.y + d.r + 11, learned ? 'rgba(126,224,255,0.55)' : 'rgba(239,230,210,0.3)', null, 0, '8px ' + FONT_UI, 500, 'center');
 
-    // 技能空位（M3+）
-    for (let i = 0; i < L.skills.length; i++) {
-      const s = L.skills[i];
-      ctx.save();
-      ctx.setLineDash([5, 6]);
-      ctx.strokeStyle = 'rgba(126,224,255,0.26)';
-      ctx.lineWidth = 1.5;
-      circlePath(ctx, s.x, s.y, s.r);
-      ctx.stroke();
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = 'rgba(126,224,255,0.6)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(s.x - 5, s.y); ctx.lineTo(s.x + 5, s.y);
-      ctx.moveTo(s.x, s.y - 5); ctx.lineTo(s.x, s.y + 5);
-      ctx.stroke();
-      ctx.restore();
+    // 交互按钮：靠近 NPC / 可交互物时亮起并显示动作
+    const ib = L.interact;
+    const itg = this.interactTarget;
+    const activeInteract = !!itg;
+    ctx.save();
+    if (activeInteract) {
+      const pulse = 0.5 + Math.sin(this.worldT * 5) * 0.15;
+      ctx.fillStyle = 'rgba(255,215,120,' + (0.08 + 0.06 * pulse).toFixed(2) + ')';
+      circlePath(ctx, ib.x, ib.y, ib.r + 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(24,18,10,0.64)';
+      circlePath(ctx, ib.x, ib.y, ib.r);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,215,120,0.95)';
+    } else {
+      ctx.fillStyle = 'rgba(10,12,16,0.32)';
+      circlePath(ctx, ib.x, ib.y, ib.r);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(239,230,210,0.22)';
     }
+    ctx.lineWidth = activeInteract ? 2.4 : 1.5;
+    circlePath(ctx, ib.x, ib.y, ib.r);
+    ctx.stroke();
+    ctx.restore();
+    const ilabel = activeInteract ? itg.label : '交';
+    paintText(ctx, ilabel, ib.x, ib.y + 1,
+      activeInteract ? 'rgba(255,226,160,0.98)' : 'rgba(239,230,210,0.3)',
+      activeInteract ? 'rgba(0,0,0,0.5)' : null, activeInteract ? 3 : 0,
+      (activeInteract && ilabel.length > 1 ? 15 : 19) + 'px ' + FONT_BRUSH, 700, 'center', 'middle');
+    paintText(ctx, activeInteract ? 'E' : '交互', ib.x, ib.y + ib.r + 11,
+      activeInteract ? 'rgba(255,215,120,0.65)' : 'rgba(239,230,210,0.22)', null, 0, '8px ' + FONT_UI, 500, 'center');
   },
 
   /* ---------------- 界面 ---------------- */
@@ -7302,7 +7560,7 @@ const Game = {
       const pw = Math.min(740, w - 60);
       const ph = Math.min(350, h - 36);
       const px = (w - pw) / 2, py = (h - ph) / 2;
-      this.world.drawBigMap(ctx, px, py, pw, ph, this.player, this.enemies);
+      this.world.drawBigMap(ctx, px, py, pw, ph, this.player, this.enemies, this.getClueInfo());
       this.ui.panel = { x: px, y: py, w: pw, h: ph };
       return;
     }
@@ -7712,7 +7970,11 @@ const Game = {
       { title: '二 · 寻找秘籍', desc: '深入森林，在林间空地北侧旧祭坛找回《踏风诀》，学会「闪避」。', status: st >= 4 ? '完成' : st === 3 ? '进行中' : '未接', done: st >= 4, active: st === 3 },
       { title: '三 · 击败树妖', desc: '林间空地中央的千年古树醒了——用闪避穿过它的攻击，击败树妖。', status: flags.bossDefeated ? '完成' : st === 4 ? '进行中' : '未接', done: !!flags.bossDefeated, active: st === 4 && !flags.bossDefeated }
     ];
-    let yy = py + 62;
+    const clueNow = this.getClueInfo();
+    if (clueNow && clueNow.hint) {
+      paintText(ctx, '线索：' + clueNow.hint, px + 20, py + 56, 'rgba(255,215,120,0.85)', null, 0, '11px ' + FONT_UI, 600);
+    }
+    let yy = py + 86;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       ctx.fillStyle = r.done ? 'rgba(120,170,120,0.10)' : 'rgba(239,230,210,0.045)';
