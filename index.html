@@ -75,6 +75,209 @@ body {
   opacity: 0.55;
 }
 
+#boot .boot-btn {
+  min-width: 120px;
+  min-height: 42px;
+  padding: 8px 18px;
+  border-radius: 21px;
+  border: 1px solid rgba(239, 230, 210, 0.45);
+  background: rgba(12, 18, 26, 0.8);
+  color: #efe6d2;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* ============ 开始菜单 / 异常兜底（DOM 按钮，不依赖游戏循环） ============ */
+.start-layer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  color: #efe6d2;
+}
+.start-layer.show { display: block; }
+
+.start-tools {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.tool-btn {
+  pointer-events: auto;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 15px;
+  border: 1px solid rgba(239, 230, 210, 0.28);
+  background: rgba(8, 12, 18, 0.6);
+  color: rgba(239, 230, 210, 0.72);
+  font-size: 11px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.start-version {
+  font-size: 10px;
+  color: rgba(239, 230, 210, 0.34);
+  letter-spacing: 0.05em;
+  user-select: none;
+}
+
+.start-dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, calc(100vw - 64px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+.start-layer.landscape .start-dock { top: calc(55% - 25px); }
+.start-layer.portrait .start-dock { top: 62%; }
+
+.ink-btn {
+  pointer-events: auto;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  border: 1.8px solid rgba(239, 230, 210, 0.35);
+  background: rgba(10, 16, 22, 0.78);
+  color: #efe6d2;
+  font-family: "STKaiti", "KaiTi", "Kaiti SC", "STSong", serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.ink-btn.primary {
+  border-color: rgba(217, 164, 65, 0.75);
+  color: #f0d9a0;
+}
+.ink-btn.ghost {
+  min-height: 46px;
+  border-color: rgba(126, 224, 255, 0.42);
+  background: rgba(10, 16, 22, 0.55);
+  color: #bfefff;
+  font-size: 18px;
+}
+.ink-btn.small {
+  width: auto;
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 17px;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.ink-btn.is-hidden { display: none !important; }
+
+.start-layer.landscape .ink-btn {
+  min-height: 50px;
+  font-size: 20px;
+}
+.start-note {
+  display: none;
+  margin-top: 2px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-line;
+  color: rgba(239, 230, 210, 0.55);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.start-layer.portrait .start-note { display: block; }
+.start-note.show { display: block; }
+
+.side-flip {
+  display: none;
+  position: fixed;
+  z-index: 60;
+  top: 50%;
+  left: 10px;
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 17px;
+  border: 1px solid rgba(239, 230, 210, 0.4);
+  background: rgba(8, 12, 18, 0.72);
+  color: #efe6d2;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: center;
+}
+.side-flip.show { display: block; }
+.side-flip.rot1 { transform: translateY(-50%) rotate(90deg); }
+.side-flip.rot-1 { transform: translateY(-50%) rotate(-90deg); }
+
+.diag-panel {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 4, 7, 0.84);
+}
+.diag-panel.show { display: flex; }
+.diag-box {
+  width: min(640px, 100%);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(239, 230, 210, 0.35);
+  background: #0b1118;
+  color: #efe6d2;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.diag-title {
+  font-family: "STKaiti", "KaiTi", "Kaiti SC", "STSong", serif;
+  font-size: 20px;
+  margin-bottom: 10px;
+  color: #f0d9a0;
+}
+.diag-box pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  color: rgba(239, 230, 210, 0.86);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.diag-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (orientation: portrait) and (max-height: 700px) {
+  .start-layer.portrait .start-dock { top: calc(50% + 95px); gap: 6px; }
+  .start-layer.portrait .ink-btn { min-height: 40px; font-size: 18px; }
+  .start-layer.portrait .ink-btn.ghost { min-height: 34px; font-size: 16px; }
+  .start-note { font-size: 10px; line-height: 1.45; }
+}
+
+@media (orientation: landscape) and (max-height: 340px) {
+  .start-layer.landscape .start-dock { top: calc(45% - 21px); gap: 8px; }
+  .start-layer.landscape .ink-btn { min-height: 42px; font-size: 18px; }
+}
+
 </style>
 </head>
 <body>
@@ -82,10 +285,38 @@ body {
   <div class="boot-title">墨 刃</div>
   <div class="boot-text">正在载入…</div>
   <div class="boot-tip">如果一直黑屏或停在这里：抖音 / 微信 / QQ 等 App 内的文件预览通常不会运行本地 HTML。<br>请用系统浏览器（Chrome / Safari / Edge）打开，或使用在线链接。</div>
+  <button id="bootReload" class="boot-btn" type="button">刷新重试</button>
 </div>
 <canvas id="game"></canvas>
+<div id="startLayer" class="start-layer" aria-label="开始游戏">
+  <div class="start-tools">
+    <button id="startDiag" class="tool-btn" type="button">诊断</button>
+    <button id="startReload" class="tool-btn" type="button">刷新</button>
+    <button id="startCopyLink" class="tool-btn" type="button">复制链接</button>
+    <span id="startVersion" class="start-version"></span>
+  </div>
+  <div class="start-dock">
+    <button id="startPrimary" class="ink-btn primary" type="button">开始游戏</button>
+    <button id="startNew" class="ink-btn" type="button">新的开始</button>
+    <button id="startSide" class="ink-btn ghost" type="button">横拿手机开始</button>
+    <div id="startNote" class="start-note"></div>
+  </div>
+</div>
+<button id="sideFlip" class="side-flip" type="button">↻ 翻转方向</button>
+<div id="diagPanel" class="diag-panel" aria-hidden="true">
+  <div class="diag-box">
+    <div class="diag-title">启动诊断</div>
+    <pre id="diagText"></pre>
+    <div class="diag-actions">
+      <button id="diagReload" class="ink-btn small" type="button">刷新</button>
+      <button id="diagCopy" class="ink-btn small" type="button">复制信息</button>
+      <button id="diagClose" class="ink-btn small" type="button">关闭</button>
+    </div>
+  </div>
+</div>
 <script>
-  window.addEventListener('error', function (e) {
+  function moranBootError(msg) {
+    window.__gameError = msg || '未知错误';
     if (window.__gameReady) return;
     var b = document.getElementById('boot');
     if (!b) return;
@@ -93,7 +324,24 @@ body {
     var txt = b.querySelector('.boot-text');
     var tip = b.querySelector('.boot-tip');
     if (txt) txt.textContent = '载入失败';
-    if (tip) tip.textContent = '错误：' + ((e && e.message) || '未知错误') + ' · 请换用系统浏览器打开，或使用在线链接。';
+    if (tip) tip.textContent = '错误：' + window.__gameError + ' · 请点下方刷新，或换用系统浏览器打开在线链接。';
+  }
+  window.addEventListener('error', function (e) {
+    moranBootError(e && e.message);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    moranBootError(r && (r.message || r) || '异步错误');
+  });
+  var br = document.getElementById('bootReload');
+  if (br) br.addEventListener('click', function () {
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set('_r', Date.now());
+      location.replace(u.href);
+    } catch (e) {
+      location.reload();
+    }
   });
 </script>
 <script>
@@ -333,6 +581,7 @@ const CONFIG = {
     baseCritDmg: 1.0,
     hp: 100,
     speed: 140,
+    slowMul: 0.55,
     accel: 16,
     radius: 10,
     hw: 8,
@@ -477,11 +726,20 @@ const CONFIG = {
     hpPerLevel: 0.12,
     dmgPerLevel: 0.04,
     introT: 1.0,
-    phase2At: 0.5,
+    phase2At: 0.65,
+    phase3At: 0.35,
     slamDmg: 26, slamWindup: 0.8, slamRange: 150, slamArc: 55 * Math.PI / 180, slamRecover: 0.9,
     burstDmg: 22, burstRadius: 132, burstWindup: 0.7, burstRecover: 0.9,
-    seedsDmg: 11, seedCount: 3, seedCount2: 5, seedSpeed: 150, seedSpread: 0.2, seedWindup: 0.55, seedRecover: 0.7,
-    cd1: 1.15, cd2: 0.7
+    seedsDmg: 11, seedCount: 3, seedCount2: 5, seedCount3: 7, seedSpeed: 150, seedSpread: 0.2, seedWindup: 0.55, seedRecover: 0.7,
+    cd1: 1.15, cd2: 0.7, cd3: 0.55,
+    p2RangeMul: 1.25, p3RangeMul: 1.45,
+    p2WindupMul: 0.82, p3WindupMul: 0.72,
+    p2RecoverMul: 0.75, p3RecoverMul: 0.65,
+    bindDmg: 12, bindRadius: 80, bindWindup: 0.85, bindRecover: 0.7, bindTime: 1.15,
+    slowTime: 1.8,
+    riseT: 1.05,
+    chaseSpeed: 62, chaseStop: 8,
+    contactDmg: 9, contactCd: 1.05
   },
 
   ui: {
@@ -1352,6 +1610,7 @@ const Input = {
   view: { w: 800, h: 390 },
   mode: 'title',
   portrait: false,
+  rotation: 0,
   keys: Object.create(null),
   pressed: Object.create(null),
   anyKey: false,
@@ -1381,6 +1640,21 @@ const Input = {
   },
 
   setViewport: function (w, h) { this.view.w = w; this.view.h = h; },
+  setRotation: function (rot) { this.rotation = rot || 0; },
+  /* 竖屏横拿模式：把屏幕坐标换算回游戏逻辑坐标 */
+  toGame: function (clientX, clientY) {
+    const c = this.canvas;
+    if (!c || !c.getBoundingClientRect) return { x: clientX, y: clientY };
+    const r = c.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return { x: clientX, y: clientY };
+    let u = (clientX - r.left) / r.width;
+    let v = (clientY - r.top) / r.height;
+    u = u < 0 ? 0 : (u > 1 ? 1 : u);
+    v = v < 0 ? 0 : (v > 1 ? 1 : v);
+    if (this.rotation === 1) return { x: v * this.view.w, y: (1 - u) * this.view.h };
+    if (this.rotation === -1) return { x: (1 - v) * this.view.w, y: u * this.view.h };
+    return { x: u * this.view.w, y: v * this.view.h };
+  },
   setPortrait: function (v) {
     this.portrait = !!v;
     if (this.portrait) this.reset();
@@ -1403,7 +1677,8 @@ const Input = {
     if (this.portrait) return;
     if (e.pointerType === 'touch') this.touchMode = true;
     if (e.cancelable && e.preventDefault) e.preventDefault();
-    const x = e.clientX, y = e.clientY;
+    const pt = this.toGame(e.clientX, e.clientY);
+    const x = pt.x, y = pt.y;
 
     if (this.mode !== 'play') {
       this.pushTap({ x: x, y: y });
@@ -1440,8 +1715,9 @@ const Input = {
   onMove: function (e) {
     if (!this.stick.active || e.pointerId !== this.stick.id) return;
     if (e.cancelable && e.preventDefault) e.preventDefault();
-    this.stick.x = e.clientX;
-    this.stick.y = e.clientY;
+    const pt = this.toGame(e.clientX, e.clientY);
+    this.stick.x = pt.x;
+    this.stick.y = pt.y;
   },
 
   onUp: function (e) {
@@ -3114,6 +3390,8 @@ class Player {
     this.dodgeIFrames = 0;
     this.dodgeGhostT = 0;
     this.dodgeRefreshed = false;
+    this.bindT = 0;
+    this.slowT = 0;
   }
 
   solidAt(g, x, y) {
@@ -3129,6 +3407,8 @@ class Player {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     this.dodgeIFrames = Math.max(0, this.dodgeIFrames - dt);
+    this.bindT = Math.max(0, this.bindT - dt);
+    this.slowT = Math.max(0, this.slowT - dt);
     if (this.comboResetT > 0) {
       this.comboResetT -= dt;
       if (this.comboResetT <= 0) this.pendingIdx = -1;
@@ -3161,7 +3441,7 @@ class Player {
       return;
     }
 
-    const mv = Input.move;
+    const mv = this.bindT > 0 ? { x: 0, y: 0 } : Input.move;
     const ml = Math.hypot(mv.x, mv.y);
     if (ml > 0.25 && !this.attack) this.face = Math.atan2(mv.y, mv.x);
 
@@ -3175,8 +3455,9 @@ class Player {
         if (a.t >= step.windup / aspd) {
           a.phase = 'active';
           a.t = 0;
-          this.vx = Math.cos(a.face) * step.lunge;
-          this.vy = Math.sin(a.face) * step.lunge;
+          const lunge = this.bindT > 0 ? 0 : step.lunge;
+          this.vx = Math.cos(a.face) * lunge;
+          this.vy = Math.sin(a.face) * lunge;
           g.addSlash(this, a.idx, step, a.face);
           g.sfx(a.idx === 2 ? 'swing3' : a.idx === 1 ? 'swing2' : 'swing1');
         }
@@ -3196,7 +3477,7 @@ class Player {
 
     const att = !!this.attack;
     const control = att ? 0.30 : 1;
-    const speed = st.speed || C.speed;
+    const speed = (st.speed || C.speed) * (this.slowT > 0 ? C.slowMul : 1);
     const tvx = mv.x * speed * control;
     const tvy = mv.y * speed * control;
     this.vx = damp(this.vx, tvx, att ? 8 : C.accel, dt);
@@ -4684,12 +4965,53 @@ class TreeBoss {
     this.hurtT = 0;
     this.t = rand(0, 9);
     this.sortY = y + 18;
+    this.homeX = x;
+    this.homeY = y;
+    this.bindX = x;
+    this.bindY = y;
+    this.contactCd = 0;
+  }
+
+  rangeMul() {
+    const C = CONFIG.boss;
+    return this.phase >= 3 ? C.p3RangeMul : (this.phase >= 2 ? C.p2RangeMul : 1);
+  }
+  windupMul() {
+    const C = CONFIG.boss;
+    return this.phase >= 3 ? C.p3WindupMul : (this.phase >= 2 ? C.p2WindupMul : 1);
+  }
+  recoverMul() {
+    const C = CONFIG.boss;
+    return this.phase >= 3 ? C.p3RecoverMul : (this.phase >= 2 ? C.p2RecoverMul : 1);
+  }
+  cooldownTime() {
+    const C = CONFIG.boss;
+    return this.phase >= 3 ? C.cd3 : (this.phase >= 2 ? C.cd2 : C.cd1);
+  }
+  slamRange() {
+    return CONFIG.boss.slamRange * this.rangeMul();
+  }
+  slamArc() {
+    const C = CONFIG.boss;
+    return C.slamArc * (this.phase >= 3 ? 1.22 : (this.phase >= 2 ? 1.12 : 1));
+  }
+  burstRadius() {
+    return CONFIG.boss.burstRadius * this.rangeMul();
+  }
+  bindRadius() {
+    return CONFIG.boss.bindRadius * this.rangeMul();
+  }
+  seedCount() {
+    const C = CONFIG.boss;
+    return this.phase >= 3 ? C.seedCount3 : (this.phase >= 2 ? C.seedCount2 : C.seedCount);
   }
 
   update(dt, g) {
     const C = CONFIG.boss;
     this.t += dt;
     this.hurtT = Math.max(0, this.hurtT - dt);
+    this.contactCd = Math.max(0, this.contactCd - dt);
+    this.sortY = this.y + 18;
     if (!this.active) {
       if (this.introT > 0) {
         this.introT -= dt;
@@ -4702,30 +5024,82 @@ class TreeBoss {
     }
     if (this.dead) return;
     const p = g.player;
-    const dx = p.x - this.x, dy = p.y - this.y;
-    const d = Math.hypot(dx, dy) || 1;
+    let dx = p.x - this.x, dy = p.y - this.y;
+    let d = Math.hypot(dx, dy) || 1;
 
     if (this.phase === 1 && this.hp <= this.maxHp * C.phase2At) {
       this.phase = 2;
       this.state = 'idle';
-      this.actCd = 0.5;
+      this.actCd = 0.45;
       this.attackKind = null;
       if (g.onBossPhase2) g.onBossPhase2(this);
+    } else if (this.phase === 2 && this.hp <= this.maxHp * C.phase3At) {
+      this.phase = 3;
+      this.state = 'rise';
+      this.stateT = C.riseT;
+      this.attackKind = null;
+      this.contactCd = 0.8;
+      this.actCd = C.cd3;
+      if (g.onBossPhase3) g.onBossPhase3(this);
+    }
+
+    if (this.state === 'rise') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) {
+        this.state = 'idle';
+        this.actCd = 0.45;
+      }
+      return;
     }
 
     if (this.state === 'idle') {
+      // 三阶段：拔根而起，会追着玩家移动并造成贴身撞击
+      if (this.phase === 3) {
+        if (d > C.chaseStop) {
+          const sp = C.chaseSpeed;
+          let nx = this.x + (dx / d) * sp * dt;
+          let ny = this.y + (dy / d) * sp * dt;
+          const arx = C.arenaRx - this.radius * 0.55;
+          const ary = C.arenaRy - this.radius * 0.55;
+          const ex = (nx - this.homeX) / arx;
+          const ey = (ny - this.homeY) / ary;
+          const el = Math.hypot(ex, ey);
+          if (el > 1) {
+            nx = this.homeX + (nx - this.homeX) / el;
+            ny = this.homeY + (ny - this.homeY) / el;
+          }
+          this.x = nx;
+          this.y = ny;
+          this.sortY = this.y + 18;
+          this.face = Math.atan2(dy, dx);
+          dx = p.x - this.x;
+          dy = p.y - this.y;
+          d = Math.hypot(dx, dy) || 1;
+        }
+        if (p.hp > 0 && this.contactCd <= 0 && d <= this.radius + p.radius + 2) {
+          this.contactCd = C.contactCd;
+          g.hurtPlayer(C.contactDmg * this.dmgMul, this.x, this.y);
+        }
+      }
       this.actCd -= dt;
       if (this.actCd <= 0) {
         this.face = Math.atan2(dy, dx);
-        const wf = this.phase === 2 ? 0.78 : 1;
         const r = Math.random();
-        if (d < 95) {
-          if (r < 0.55) this.beginSlam(wf);
-          else this.beginBurst(wf);
+        if (this.phase >= 2) {
+          if (r < 0.26) this.beginBind(p.x, p.y);
+          else if (d < 110) {
+            if (r < 0.62) this.beginSlam();
+            else this.beginBurst();
+          } else if (r < 0.56) this.beginSeeds();
+          else if (r < 0.8) this.beginSlam();
+          else this.beginBurst();
+        } else if (d < 95) {
+          if (r < 0.55) this.beginSlam();
+          else this.beginBurst();
         } else {
-          if (r < 0.55) this.beginSeeds(wf);
-          else if (r < 0.8) this.beginSlam(wf);
-          else this.beginBurst(wf);
+          if (r < 0.55) this.beginSeeds();
+          else if (r < 0.8) this.beginSlam();
+          else this.beginBurst();
         }
       }
     } else if (this.state === 'windup') {
@@ -4739,69 +5113,98 @@ class TreeBoss {
       this.stateT -= dt;
       if (this.stateT <= 0) {
         this.state = 'idle';
-        this.actCd = this.phase === 2 ? C.cd2 : C.cd1;
+        this.actCd = this.cooldownTime();
         this.attackKind = null;
       }
     }
   }
 
-  beginSlam(wf) {
+  beginSlam() {
     const C = CONFIG.boss;
     this.attackKind = 'slam';
     this.state = 'windup';
-    this.stateT = C.slamWindup * wf * (this.phase === 2 ? 0.9 : 1);
+    this.stateT = C.slamWindup * this.windupMul();
     this.windupTotal = this.stateT;
     this.slamFace = this.face;
-    this.recoverT = C.slamRecover * (this.phase === 2 ? 0.8 : 1);
+    this.recoverT = C.slamRecover * this.recoverMul();
   }
 
-  beginBurst(wf) {
+  beginBurst() {
     const C = CONFIG.boss;
     this.attackKind = 'burst';
     this.state = 'windup';
-    this.stateT = C.burstWindup * wf * (this.phase === 2 ? 0.9 : 1);
+    this.stateT = C.burstWindup * this.windupMul();
     this.windupTotal = this.stateT;
-    this.recoverT = C.burstRecover * (this.phase === 2 ? 0.8 : 1);
+    this.recoverT = C.burstRecover * this.recoverMul();
   }
 
-  beginSeeds(wf) {
+  beginSeeds() {
     const C = CONFIG.boss;
     this.attackKind = 'seeds';
     this.state = 'windup';
-    this.stateT = C.seedWindup * wf * (this.phase === 2 ? 0.9 : 1);
+    this.stateT = C.seedWindup * this.windupMul();
     this.windupTotal = this.stateT;
-    this.recoverT = C.seedRecover * (this.phase === 2 ? 0.8 : 1);
+    this.recoverT = C.seedRecover * this.recoverMul();
+  }
+
+  beginBind(tx, ty) {
+    const C = CONFIG.boss;
+    this.attackKind = 'bind';
+    this.state = 'windup';
+    this.stateT = C.bindWindup * this.windupMul();
+    this.windupTotal = this.stateT;
+    this.bindX = tx;
+    this.bindY = ty;
+    this.recoverT = C.bindRecover * this.recoverMul();
   }
 
   executeAttack(g) {
     const C = CONFIG.boss;
     const p = g.player;
     if (this.attackKind === 'slam') {
+      const R = this.slamRange();
+      const A = this.slamArc();
       g.shake(11, 0.3);
       g.sfx('golemSlam');
-      g.spawnDust(this.x + Math.cos(this.slamFace) * 60, this.y + Math.sin(this.slamFace) * 40, 9);
-      g.spawnSparks(this.x + Math.cos(this.slamFace) * 80, this.y + Math.sin(this.slamFace) * 50, 10, '#9a7b4f');
-      g.spawnImpact(this.x + Math.cos(this.slamFace) * 70, this.y - 4 + Math.sin(this.slamFace) * 46, this.slamFace, C.slamRange, '#c9a46a');
+      g.spawnDust(this.x + Math.cos(this.slamFace) * R * 0.4, this.y + Math.sin(this.slamFace) * R * 0.27, 9);
+      g.spawnSparks(this.x + Math.cos(this.slamFace) * R * 0.55, this.y + Math.sin(this.slamFace) * R * 0.34, 10, '#9a7b4f');
+      g.spawnImpact(this.x + Math.cos(this.slamFace) * R * 0.47, this.y - 4 + Math.sin(this.slamFace) * R * 0.31, this.slamFace, R, '#c9a46a');
       const dx = p.x - this.x, dy = p.y - this.y;
       const d = Math.hypot(dx, dy);
-      if (d <= C.slamRange + p.radius && Math.abs(angleDiff(this.slamFace, Math.atan2(dy, dx))) <= C.slamArc) {
+      if (d <= R + p.radius && Math.abs(angleDiff(this.slamFace, Math.atan2(dy, dx))) <= A) {
         g.hurtPlayer(C.slamDmg * this.dmgMul, this.x, this.y);
       }
     } else if (this.attackKind === 'burst') {
+      const R = this.burstRadius();
       g.shake(12, 0.32);
       g.sfx('golemSlam');
       g.spawnSparks(this.x, this.y - 10, 20, '#9a7b4f');
-      g.spawnImpact(this.x, this.y, 0, C.burstRadius, '#c9a46a');
+      g.spawnImpact(this.x, this.y, 0, R, '#c9a46a');
       const d = Math.hypot(p.x - this.x, p.y - this.y);
-      if (d <= C.burstRadius + p.radius) g.hurtPlayer(C.burstDmg * this.dmgMul, this.x, this.y);
+      if (d <= R + p.radius) {
+        g.hurtPlayer(C.burstDmg * this.dmgMul, this.x, this.y,
+          this.phase >= 2 ? { type: 'slow', time: C.slowTime } : null);
+      }
     } else if (this.attackKind === 'seeds') {
       g.sfx('wispShoot');
-      const n = this.phase === 2 ? C.seedCount2 : C.seedCount;
+      const n = this.seedCount();
       const a0 = this.face - C.seedSpread * (n - 1) / 2;
       for (let i = 0; i < n; i++) {
         g.spawnBolt(this.x, this.y - 24, a0 + C.seedSpread * i, C.seedsDmg * this.dmgMul, 'seed');
       }
       g.spawnSparks(this.x, this.y - 30, 8, '#9fe6cf');
+    } else if (this.attackKind === 'bind') {
+      const R = this.bindRadius();
+      const bx = this.bindX, by = this.bindY;
+      g.shake(10, 0.3);
+      g.sfx('golemSlam');
+      g.spawnDust(bx, by + 8, 10);
+      g.spawnSparks(bx, by - 6, 16, '#c98e52');
+      g.spawnInkBurst(bx, by, 7, false);
+      g.spawnImpact(bx, by - 4, 0, R, '#e0a15e');
+      if (Math.hypot(p.x - bx, p.y - by) <= R + p.radius) {
+        g.hurtPlayer(C.bindDmg * this.dmgMul, this.x, this.y, { type: 'bind', time: C.bindTime });
+      }
     }
   }
 
@@ -4823,54 +5226,87 @@ class TreeBoss {
     const t = g.worldT;
     const x = this.x, y = this.y;
     const k = this.active ? 1 : clamp(1 - this.introT / C.introT, 0.15, 1);
-    const phase2 = this.phase === 2;
+    const phase2 = this.phase >= 2;
+    const phase3 = this.phase === 3;
 
     // 预警
     if (this.active && this.state === 'windup') {
       const p = clamp(1 - this.stateT / (this.windupTotal || 1), 0, 1);
+      const sw = this.slamRange();
+      const sa = this.slamArc();
+      const br = this.burstRadius();
       ctx.save();
       ctx.translate(x, y + 6);
       if (this.attackKind === 'slam') {
         ctx.fillStyle = 'rgba(229,120,60,' + (0.07 + 0.15 * p).toFixed(2) + ')';
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, C.slamRange, this.slamFace - C.slamArc, this.slamFace + C.slamArc);
+        ctx.arc(0, 0, sw, this.slamFace - sa, this.slamFace + sa);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,170,110,' + (0.3 + 0.5 * p).toFixed(2) + ')';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, C.slamRange, this.slamFace - C.slamArc, this.slamFace + C.slamArc);
+        ctx.arc(0, 0, sw, this.slamFace - sa, this.slamFace + sa);
         ctx.closePath();
         ctx.stroke();
         ctx.strokeStyle = 'rgba(20,25,20,' + (0.35 + 0.35 * p).toFixed(2) + ')';
         ctx.lineWidth = 1.8;
         for (let i = -3; i <= 3; i++) {
-          const a = this.slamFace + (i / 3) * C.slamArc;
+          const a = this.slamFace + (i / 3) * sa;
           ctx.beginPath();
           ctx.moveTo(Math.cos(a) * 30, Math.sin(a) * 30);
-          ctx.lineTo(Math.cos(a) * (C.slamRange + p * 10), Math.sin(a) * (C.slamRange + p * 10));
+          ctx.lineTo(Math.cos(a) * (sw + p * 10), Math.sin(a) * (sw + p * 10));
           ctx.stroke();
         }
       } else if (this.attackKind === 'burst') {
         ctx.strokeStyle = 'rgba(229,120,60,' + (0.3 + 0.5 * p).toFixed(2) + ')';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.ellipse(0, 0, C.burstRadius, C.burstRadius * 0.72, 0, 0, TAU);
+        ctx.ellipse(0, 0, br, br * 0.72, 0, 0, TAU);
         ctx.stroke();
         ctx.strokeStyle = 'rgba(229,120,60,' + (0.2 + 0.35 * p).toFixed(2) + ')';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.ellipse(0, 0, C.burstRadius * (0.35 + 0.6 * p), C.burstRadius * 0.72 * (0.35 + 0.6 * p), 0, 0, TAU);
+        ctx.ellipse(0, 0, br * (0.35 + 0.6 * p), br * 0.72 * (0.35 + 0.6 * p), 0, 0, TAU);
         ctx.stroke();
+      } else if (this.attackKind === 'bind') {
+        // 根缚：目标点圆圈预警，不追人，锁定施法瞬间的位置
+        const bx = this.bindX - x;
+        const by = this.bindY - (y + 6);
+        const r = this.bindRadius();
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.fillStyle = 'rgba(229,140,70,' + (0.07 + 0.16 * p).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r, r * 0.72, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,180,100,' + (0.35 + 0.45 * p).toFixed(2) + ')';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r, r * 0.72, 0, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(229,140,70,' + (0.25 + 0.35 * p).toFixed(2) + ')';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * (0.3 + 0.6 * p), r * 0.72 * (0.3 + 0.6 * p), 0, 0, TAU);
+        ctx.stroke();
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3 + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.25, Math.sin(a) * r * 0.18);
+          ctx.lineTo(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.6);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else if (this.attackKind === 'seeds') {
         ctx.strokeStyle = 'rgba(126,224,200,' + (0.2 + 0.4 * p).toFixed(2) + ')';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
         ctx.moveTo(0, -18);
-        ctx.lineTo(Math.cos(this.face) * 120, Math.sin(this.face) * 90);
+        ctx.lineTo(Math.cos(this.face) * 120 * this.rangeMul(), Math.sin(this.face) * 90 * this.rangeMul());
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -4882,6 +5318,9 @@ class TreeBoss {
     drawShadow(ctx, x, y + 10, 52, 20, 0.42 * k);
     ctx.translate(x + (this.hurtT > 0 ? Math.sin(this.hurtT * 80) * 2.2 : 0), y + (1 - k) * 26);
     ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k);
+    // 三阶段：拔根起身（整体抬起一点，并轻微呼吸晃动）
+    const rise = phase3 ? (this.state === 'rise' ? 1 - clamp(this.stateT / C.riseT, 0, 1) : 1) : 0;
+    if (rise > 0) ctx.translate(0, -(6 + Math.sin(t * 2.6) * 2) * rise);
 
     // 根部
     ctx.strokeStyle = '#33241a';
@@ -5066,6 +5505,18 @@ const Game = {
   portrait: false,
   portraitHint: false,
   pendingOrientationAction: null,
+  sideMode: false,
+  sideFlip: 1,
+  physicalPortrait: false,
+  physW: 0,
+  physH: 0,
+  domStart: false,
+  startSig: '',
+  inApp: false,
+  version: '2.10',
+  primaryAction: '',
+  startError: '',
+  frames: 0,
   worldT: 0,
   titleT: 0,
   runT: 0,
@@ -5141,6 +5592,10 @@ const Game = {
     this.canvas = document.getElementById('game');
     this.ctx = this.canvas.getContext('2d', { alpha: false });
     const search = (typeof location !== 'undefined' && location.search) ? location.search : '';
+    this.domStart = !!(typeof document !== 'undefined' && document.getElementById('startLayer'));
+    this.inApp = /MicroMessenger|aweme|BytedanceWebview|Douyin|QQ\//i.test(
+      (typeof navigator !== 'undefined' && navigator.userAgent) || '');
+    if (this.domStart) this.setupStartDom();
     this.devW = 0;
     this.devH = 0;
     this.noFade = /[?&]nofade\b/.test(search);
@@ -5165,7 +5620,12 @@ const Game = {
     this.player = new Player(this.world.stone.x, this.world.stone.y + 52);
     this.player.face = -Math.PI / 2;
 
-    this.saveData = SaveManager.load();
+    try {
+      this.saveData = SaveManager.load();
+    } catch (e) {
+      this.saveData = null;
+      if (typeof window !== 'undefined') window.__gameError = '读取存档失败：' + ((e && e.message) || e);
+    }
     this.hasSave = !!(this.saveData && this.saveData.updatedAt > 0);
     if (!this.saveData) this.saveData = SaveManager.fresh();
     this.pd = this.saveData.player;
@@ -5198,6 +5658,8 @@ const Game = {
     var boot = document.getElementById('boot');
     if (boot) boot.style.display = 'none';
     if (typeof window !== 'undefined') window.__gameReady = true;
+    this.syncStartLayer(true);
+    if (/[?&]debug\b/.test(search)) this.openDiag();
   },
 
   onVisibility: function () {
@@ -5206,21 +5668,29 @@ const Game = {
   },
 
   resize: function () {
-    const w = this.devW || Math.max(320, window.innerWidth || 800);
-    const h = this.devH || Math.max(240, window.innerHeight || 400);
+    const pw = this.devW || Math.max(320, window.innerWidth || 800);
+    const ph = this.devH || Math.max(240, window.innerHeight || 400);
+    const physicalPortrait = ph > pw * 1.04;
+    this.physW = pw;
+    this.physH = ph;
+    this.physicalPortrait = physicalPortrait;
+    const sideways = this.sideMode && physicalPortrait;
+    const w = sideways ? ph : pw;
+    const h = sideways ? pw : ph;
     this.w = w;
     this.h = h;
     // 手机上 DPR 3 时只按 1.5 渲染，省一半以上像素填充
     this.dpr = clamp(window.devicePixelRatio || 1, 1, this.maxDpr || 1.5);
-    this.canvas.width = Math.max(1, Math.round(w * this.dpr));
-    this.canvas.height = Math.max(1, Math.round(h * this.dpr));
+    this.canvas.width = Math.max(1, Math.round(pw * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(ph * this.dpr));
     if (this.canvas.style) {
-      this.canvas.style.width = w + 'px';
-      this.canvas.style.height = h + 'px';
+      this.canvas.style.width = pw + 'px';
+      this.canvas.style.height = ph + 'px';
     }
     Input.setViewport(w, h);
-    this.portrait = h > w * 1.04;
+    this.portrait = physicalPortrait && !this.sideMode;
     Input.setPortrait(this.portrait);
+    Input.setRotation(sideways ? (this.sideFlip || 1) : 0);
 
     this.baseZoom = clamp(Math.min(w, h) / CONFIG.camera.zoomRef, CONFIG.camera.minZoom, CONFIG.camera.maxZoom);
     this.zoom = this.boss ? Math.max(CONFIG.camera.minZoom, this.baseZoom * 0.78) : this.baseZoom;
@@ -5237,6 +5707,7 @@ const Game = {
         }
       }
     }
+    this.syncStartLayer(true);
   },
 
   /* 暗角烘焙成半分辨率小图，每帧只 drawImage，不再整屏画径向渐变 */
@@ -5400,7 +5871,7 @@ const Game = {
   },
 
   onPortraitPointer: function (e) {
-    if (!this.portrait) return;
+    if (!this.portrait || this.domStart) return;
     const list = this.portraitButtons();
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -5425,6 +5896,294 @@ const Game = {
     }
   },
 
+  /* ---------------- 独立 HTML 开始层 / 诊断 / 兜底 ---------------- */
+  setupStartDom: function () {
+    if (!this.domStart || typeof document === 'undefined') return;
+    const self = this;
+    const bind = function (id, fn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', function (e) {
+        if (e && e.cancelable) e.preventDefault();
+        fn.call(self);
+      });
+    };
+    bind('startPrimary', function () { this.onDomButton('primary'); });
+    bind('startNew', function () { this.onDomButton('secondary'); });
+    bind('startSide', function () { this.onDomButton('side'); });
+    bind('startReload', this.reloadFresh);
+    bind('startCopyLink', this.copyGameLink);
+    bind('startDiag', this.openDiag);
+    bind('diagReload', this.reloadFresh);
+    bind('diagCopy', this.copyDiag);
+    bind('diagClose', this.closeDiag);
+    bind('sideFlip', this.flipSideMode);
+    const v = document.getElementById('startVersion');
+    if (v) v.textContent = 'v' + this.version;
+  },
+
+  onDomButton: function (which) {
+    try {
+      this.startError = '';
+      if (which === 'side') {
+        this.enterSideMode();
+        return;
+      }
+      let action = null;
+      if (which === 'primary') {
+        action = this.primaryAction || (this.state === 'title' ? (this.hasSave ? 'continue' : 'new') : 'resume');
+      } else if (which === 'secondary') {
+        action = 'new';
+      }
+      if (!action) return;
+      if (this.portrait) {
+        this.portraitStart(action);
+        this.syncStartLayer(true);
+        return;
+      }
+      this.startByAction(action);
+      this.syncStartLayer(true);
+    } catch (e) {
+      this.startError = (e && e.message) || String(e);
+      if (typeof window !== 'undefined') window.__gameError = this.startError;
+      this.syncStartLayer(true);
+    }
+  },
+
+  startByAction: function (action) {
+    try {
+      Sfx.resume();
+    } catch (e) { /* noop */ }
+    if (action === 'continue') {
+      if (this.hasSave) this.beginRun();
+    } else if (action === 'new') {
+      this.startNew();
+    }
+  },
+
+  enterSideMode: function () {
+    try {
+      if (this.sideMode) return;
+      let action = 'resume';
+      if (this.state === 'title') {
+        action = this.pendingOrientationAction || this.primaryAction || (this.hasSave ? 'continue' : 'new');
+      }
+      this.pendingOrientationAction = this.state === 'title' ? action : null;
+      this.sideMode = true;
+      this.sideFlip = this.sideFlip || 1;
+      try {
+        Sfx.resume();
+        Sfx.play('click');
+      } catch (e) { /* noop */ }
+      this.resize();
+      this.toast('横拿手机模式 · 把手机横过来；点「翻转方向」可换边');
+      this.syncStartLayer(true);
+    } catch (e) {
+      this.startError = (e && e.message) || String(e);
+      if (typeof window !== 'undefined') window.__gameError = this.startError;
+      this.syncStartLayer(true);
+    }
+  },
+
+  flipSideMode: function () {
+    if (!this.sideMode) return;
+    this.sideFlip = -(this.sideFlip || 1);
+    this.resize();
+    this.syncStartLayer(true);
+  },
+
+  reloadFresh: function () {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('_r', Date.now().toString(36));
+      location.replace(u.href);
+    } catch (e) {
+      try { location.reload(); } catch (e2) { /* noop */ }
+    }
+  },
+
+  diagText: function () {
+    let extra = '';
+    try {
+      if (typeof screen !== 'undefined' && screen.orientation && screen.orientation.type) extra = screen.orientation.type;
+    } catch (e) { /* noop */ }
+    let full = '?';
+    try { full = !!(document.documentElement && document.documentElement.requestFullscreen); } catch (e) { /* noop */ }
+    let lock = '?';
+    try { lock = !!(typeof screen !== 'undefined' && screen.orientation && screen.orientation.lock); } catch (e) { /* noop */ }
+    let vv = '';
+    try {
+      if (typeof window !== 'undefined' && window.visualViewport) {
+        vv = ' · visualViewport ' + Math.round(window.visualViewport.width) + 'x' + Math.round(window.visualViewport.height);
+      }
+    } catch (e) { /* noop */ }
+    return [
+      '版本: v' + this.version,
+      '页面: ' + (typeof location !== 'undefined' ? location.href : '?'),
+      'UA: ' + (typeof navigator !== 'undefined' ? navigator.userAgent : '?'),
+      '视口: inner ' + (typeof window !== 'undefined' ? (window.innerWidth + 'x' + window.innerHeight) : '?') + vv,
+      '物理/逻辑: ' + this.physW + 'x' + this.physH + ' → ' + this.w + 'x' + this.h +
+        ' · 屏幕方向: ' + (extra || '?'),
+      'portrait: ' + this.portrait + ' · physicalPortrait: ' + this.physicalPortrait +
+        ' · sideMode: ' + this.sideMode + '/' + this.sideFlip + ' · Input.rotation: ' + Input.rotation,
+      '状态: ' + this.state + ' · overlay: ' + this.overlay +
+        ' · hasSave: ' + this.hasSave + ' · saveV: ' + (this.saveData ? this.saveData.version : '?'),
+      '全屏 API: ' + full + ' · 方向锁定 API: ' + lock + ' · 内置浏览器: ' + this.inApp,
+      '帧计数: ' + this.frames,
+      '最后错误: ' + (typeof window !== 'undefined' && window.__gameError ? window.__gameError : '无')
+    ].join('\n');
+  },
+
+  openDiag: function () {
+    if (!this.domStart || typeof document === 'undefined') return;
+    const p = document.getElementById('diagPanel');
+    const pre = document.getElementById('diagText');
+    if (!p || !pre) return;
+    pre.textContent = this.diagText();
+    p.classList.add('show');
+    p.setAttribute('aria-hidden', 'false');
+  },
+
+  closeDiag: function () {
+    if (typeof document === 'undefined') return;
+    const p = document.getElementById('diagPanel');
+    if (!p) return;
+    p.classList.remove('show');
+    p.setAttribute('aria-hidden', 'true');
+  },
+
+  copyDiag: function () {
+    const p = document.getElementById('diagText');
+    if (!p) return;
+    const text = p.textContent || '';
+    const fallback = function () {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        p.textContent = text + '\n\n（已复制到剪贴板）';
+      } catch (e) { /* noop */ }
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        const pr = navigator.clipboard.writeText(text);
+        if (pr && pr.then) pr.then(function () { p.textContent = text + '\n\n（已复制到剪贴板）'; }, fallback);
+        else fallback();
+      } else fallback();
+    } catch (e) { fallback(); }
+  },
+
+  copyGameLink: function () {
+    let url = '';
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('_r');
+      url = u.href;
+    } catch (e) {
+      url = (typeof location !== 'undefined' ? location.href : '');
+    }
+    const btn = document.getElementById('startCopyLink');
+    const done = function (ok) {
+      if (!btn) return;
+      btn.textContent = ok ? '已复制' : '复制失败';
+      setTimeout(function () { btn.textContent = '复制链接'; }, 1600);
+    };
+    const fallback = function () {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        done(!!ok);
+      } catch (e) {
+        done(false);
+      }
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        const pr = navigator.clipboard.writeText(url);
+        if (pr && pr.then) pr.then(function () { done(true); }, fallback);
+        else fallback();
+      } else fallback();
+    } catch (e) {
+      fallback();
+    }
+  },
+
+  syncStartLayer: function (force) {
+    if (!this.domStart || typeof document === 'undefined') return;
+    const layer = document.getElementById('startLayer');
+    if (!layer) { this.domStart = false; return; }
+    const inTitle = this.state === 'title';
+    const show = (inTitle && !this.sideMode) || this.portrait;
+    const primaryAction = inTitle ? (this.hasSave ? 'continue' : 'new') : 'resume';
+    const primaryLabel = inTitle ? (this.hasSave ? '继续游戏' : '开始游戏') : '横屏继续';
+    const secondaryVisible = inTitle && this.hasSave;
+    const sideVisible = this.portrait;
+    const sideAction = this.pendingOrientationAction || primaryAction;
+    const sideLabel = this.state === 'title'
+      ? (sideAction === 'new'
+        ? (this.hasSave ? '横拿手机 · 新的开始' : '横拿手机开始')
+        : '横拿手机 · 继续游戏')
+      : '横拿手机继续';
+    let note = '';
+    if (this.portrait) {
+      if (this.portraitHint) note = '没转过去？打开手机「自动旋转」再横过来\n或直接点「横拿手机」按钮';
+      else if (this.state === 'title') note = '主按钮会尝试自动切横屏\n转不过去就点「横拿手机」按钮';
+      else if (this.pendingOrientationAction) note = '正在尝试切回横屏…';
+      else note = '把手机横过来继续游戏\n转不过去就点「横拿手机」按钮';
+      if (this.inApp) note += '\n检测到 App 内置浏览器：转不了屏请点右上角 ··· → 在浏览器打开。';
+    } else {
+      if (this.inApp) note = '检测到 App 内置浏览器；转屏失败时请用系统浏览器打开。';
+      if (this.startError) note = (note ? note + '\n' : '') + '启动失败：' + this.startError;
+    }
+    this.primaryAction = primaryAction;
+    const sig = [show, this.portrait, inTitle, this.hasSave, this.portraitHint, this.inApp,
+      this.startError, this.sideMode, this.sideFlip, this.physicalPortrait,
+      primaryLabel, secondaryVisible, sideVisible, sideLabel, note].join('|');
+    if (!force && sig === this.startSig) return;
+    this.startSig = sig;
+    layer.classList.toggle('show', show);
+    layer.classList.toggle('portrait', this.portrait);
+    layer.classList.toggle('landscape', !this.portrait && show);
+    layer.setAttribute('aria-hidden', show ? 'false' : 'true');
+    const primary = document.getElementById('startPrimary');
+    const newer = document.getElementById('startNew');
+    const side = document.getElementById('startSide');
+    const noteEl = document.getElementById('startNote');
+    if (primary) primary.textContent = primaryLabel;
+    if (newer) {
+      newer.textContent = '新的开始';
+      newer.classList.toggle('is-hidden', !secondaryVisible);
+    }
+    if (side) {
+      side.textContent = sideLabel;
+      side.classList.toggle('is-hidden', !sideVisible);
+    }
+    if (noteEl) {
+      noteEl.textContent = note;
+      noteEl.classList.toggle('show', !!note);
+    }
+    const ver = document.getElementById('startVersion');
+    if (ver) ver.textContent = 'v' + this.version;
+    const flip = document.getElementById('sideFlip');
+    if (flip) {
+      const sf = this.sideMode && this.physicalPortrait;
+      flip.classList.toggle('show', sf);
+      flip.classList.toggle('rot1', sf && (this.sideFlip || 1) > 0);
+      flip.classList.toggle('rot-1', sf && (this.sideFlip || 1) < 0);
+    }
+  },
+
   /* ---------------- 状态切换 ---------------- */
   startNew: function () {
     this.saveData = SaveManager.fresh();
@@ -5435,6 +6194,7 @@ const Game = {
     this.hasSave = true;
     this.layout();
     this.beginRun();
+    this.syncStartLayer(true);
   },
 
   beginRun: function () {
@@ -5449,6 +6209,7 @@ const Game = {
     this.fade = this.noFade ? 0 : 1;
     this.fadeTarget = 0;
     this.toast(Input.touchMode ? '从结界走出去，前面就是妖物' : 'WASD 移动 · J / 空格 挥砍');
+    this.syncStartLayer(true);
   },
 
   resetRun: function () {
@@ -5465,6 +6226,8 @@ const Game = {
     this.player.queued = false;
     this.player.pendingIdx = -1;
     this.player.comboResetT = 0;
+    this.player.bindT = 0;
+    this.player.slowT = 0;
 
     this.enemies = [];
     this.bolts = [];
@@ -5571,6 +6334,7 @@ const Game = {
   /* ---------------- 主循环 ---------------- */
   frame: function (ts) {
     this.frameId = requestAnimationFrame(this.boundFrame);
+    this.frames++;
     if (this.devPause) return;
     if (this.devHold) { this.render(); return; }
     if (!this.last) this.last = ts;
@@ -5736,6 +6500,7 @@ const Game = {
         this.toggleMute();
         return;
       }
+      if (this.domStart) return;
       const list = (L && L.title) || [];
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -5969,6 +6734,10 @@ const Game = {
     Input.setMode('menu');
     this.toast('存档已清除');
     Sfx.play('click');
+    this.sideMode = false;
+    this.pendingOrientationAction = null;
+    this.resize();
+    this.syncStartLayer(true);
   },
 
   /* ---------------- 战斗事件 ---------------- */
@@ -6173,11 +6942,11 @@ const Game = {
     this.vibrate(10);
   },
 
-  hurtPlayer: function (dmg, sx, sy) {
+  hurtPlayer: function (dmg, sx, sy, control) {
     const p = this.player;
-    if (p.hp <= 0) return;
-    if (p.dodgeIFrames > 0) { this.onDodgeSuccess(); return; }
-    if (p.invulnT > 0) return;
+    if (p.hp <= 0) return false;
+    if (p.dodgeIFrames > 0) { this.onDodgeSuccess(); return false; }
+    if (p.invulnT > 0) return false;
     const def = this.stats ? this.stats.def : 0;
     const red = Math.min(0.7, def / (def + 100));
     const final = Math.max(1, Math.round(dmg * (1 - red)));
@@ -6193,9 +6962,32 @@ const Game = {
     this.spawnDmgText(p.x, p.y - 34, '-' + final, '#ff8a78', false);
     this.sfx('hurt');
     this.vibrate(28);
+    if (control) this.applyPlayerControl(control.type, control.time);
     if (p.hp <= 0) {
       p.hp = 0;
       this.onPlayerDeath();
+    }
+    return true;
+  },
+
+  applyPlayerControl: function (type, time) {
+    const p = this.player;
+    if (!p || p.hp <= 0) return;
+    const t = Math.max(0.1, time || 1);
+    if (type === 'bind') {
+      if (t > (p.bindT || 0)) {
+        p.bindT = t;
+        p.vx = 0;
+        p.vy = 0;
+        this.spawnDmgText(p.x, p.y - 56, '根缚！', '#ffb46a', true);
+        this.spawnImpact(p.x, p.y + 2, 0, 26, '#e0a15e');
+        this.spawnSparks(p.x, p.y + 4, 7, '#c98e52');
+      }
+    } else if (type === 'slow') {
+      if (t > (p.slowT || 0)) {
+        p.slowT = t;
+        this.spawnDmgText(p.x, p.y - 56, '迟缓', '#c9b0ff', false);
+      }
     }
   },
 
@@ -6921,7 +7713,7 @@ const Game = {
     if (this.boss) {
       return {
         x: w.ancient.x, y: w.ancient.y, label: '树妖', kind: 'boss', arrow: false,
-        hint: '树妖战：在它打中你的瞬间闪避，可以回血 5%、回气并让下一刀 +35%；找空隙反击。'
+        hint: '树妖战：二阶段根须更远更快并会根缚/迟缓，三阶段拔根追击；闪避可回血 5%、回气并让下一刀 +35%。'
       };
     }
     if (st === 0) {
@@ -7105,21 +7897,32 @@ const Game = {
         this.toast('树根封住了去路');
       }
     }
-    const bdx = p.x - C.x, bdy = p.y - C.y;
+    const b = this.boss;
+    const bdx = p.x - b.x, bdy = p.y - b.y;
     const bd = Math.hypot(bdx, bdy) || 1;
-    const minD = this.boss.radius + p.radius - 2;
+    const minD = b.radius + p.radius - 2;
     if (bd < minD) {
-      p.x = C.x + (bdx / bd) * minD;
-      p.y = C.y + (bdy / bd) * minD;
+      p.x = b.x + (bdx / bd) * minD;
+      p.y = b.y + (bdy / bd) * minD;
     }
   },
 
   onBossPhase2: function (b) {
-    this.toast('树妖暴怒 · 根须更急了');
+    this.toast('树妖暴怒 · 二阶段：根须更远更快，还会缠人');
     this.sfx('golemWind');
     this.shake(10, 0.35);
     this.spawnImpact(b.x, b.y, 0, CONFIG.boss.burstRadius, '#ff9a6a');
     this.vibrate(40);
+  },
+
+  onBossPhase3: function (b) {
+    this.toast('树妖拔根而起 · 三阶段：会追着你打！');
+    this.sfx('golemSlam');
+    this.shake(14, 0.5);
+    this.spawnImpact(b.x, b.y + 6, 0, CONFIG.boss.burstRadius * 1.15, '#ff7a5a');
+    this.spawnDust(b.x, b.y + 8, 16);
+    this.spawnInkBurst(b.x, b.y + 4, 10, false);
+    this.vibrate([45, 50, 80]);
   },
 
   onBossKilled: function (b) {
@@ -7507,9 +8310,15 @@ const Game = {
 
   /* ---------------- 渲染 ---------------- */
   render: function () {
+    this.syncStartLayer();
     const ctx = this.ctx;
     const w = this.w, h = this.h;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.sideMode && this.physicalPortrait) {
+      if ((this.sideFlip || 1) > 0) ctx.setTransform(0, this.dpr, -this.dpr, 0, this.physW * this.dpr, 0);
+      else ctx.setTransform(0, -this.dpr, this.dpr, 0, 0, this.physH * this.dpr);
+    } else {
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
     ctx.fillStyle = THEME.bg;
     ctx.fillRect(0, 0, w, h);
 
@@ -7595,6 +8404,39 @@ const Game = {
       ctx.beginPath();
       ctx.ellipse(0, 0, 29, 12, 0, wa + 2.4, wa + 3.6);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // 树妖控制效果：根缚 / 迟缓
+    if (this.player.hp > 0 && this.player.bindT > 0) {
+      const wp = this.player;
+      ctx.save();
+      ctx.translate(wp.x, wp.y + 4);
+      ctx.strokeStyle = 'rgba(196,144,84,0.85)';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 9, 7);
+        ctx.quadraticCurveTo(i * 12, 0, i * 6, -7);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 16, 6, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.player.hp > 0 && this.player.slowT > 0) {
+      const wp = this.player;
+      ctx.save();
+      ctx.translate(wp.x, wp.y + 4);
+      ctx.strokeStyle = 'rgba(180,158,255,0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20, 8, 0, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -8152,21 +8994,27 @@ const Game = {
         const b = this.boss;
         const bbw = Math.min(360, this.w - 220);
         const bbx = L.combo.x - bbw / 2;
-        const bby = L.hp.y - 32;
+        const statusRows = (this.windT > 0 ? 1 : 0) + ((p.bindT > 0 || p.slowT > 0) ? 1 : 0);
+        const bby = L.hp.y - 32 - statusRows * 17;
         const bbh = 10;
-        paintText(ctx, b.name + (b.phase === 2 ? ' · 暴怒' : '') + (!b.active ? ' · 苏醒中' : ''), L.combo.x, bby - 9,
-          b.phase === 2 ? '#ffb07a' : '#d9ecdf', 'rgba(0,0,0,0.72)', 3, '13px ' + FONT_BRUSH, 700, 'center');
+        const phaseLabel = b.phase === 3 ? ' · 三阶段 · 拔根追击' : b.phase === 2 ? ' · 二阶段 · 暴怒' : '';
+        paintText(ctx, b.name + phaseLabel + (!b.active ? ' · 苏醒中' : ''), L.combo.x, bby - 9,
+          b.phase >= 2 ? (b.phase === 3 ? '#ff9a7a' : '#ffb07a') : '#d9ecdf', 'rgba(0,0,0,0.72)', 3, '13px ' + FONT_BRUSH, 700, 'center');
         ctx.fillStyle = 'rgba(5,8,12,0.78)';
         roundRect(ctx, bbx - 4, bby - 4, bbw + 8, bbh + 8, 7);
         ctx.fill();
         const fr = clamp(b.hp / b.maxHp, 0, 1);
-        ctx.fillStyle = b.phase === 2 ? '#e5673f' : '#4fb39a';
+        ctx.fillStyle = b.phase === 3 ? '#ff6f52' : (b.phase === 2 ? '#e5673f' : '#4fb39a');
         roundRect(ctx, bbx, bby, Math.max(3, bbw * fr), bbh, 5);
         ctx.fill();
         ctx.strokeStyle = 'rgba(239,230,210,0.5)';
         ctx.lineWidth = 1.2;
         roundRect(ctx, bbx, bby, bbw, bbh, 5);
         ctx.stroke();
+        // 二/三阶段血量刻度
+        ctx.fillStyle = 'rgba(5,8,12,0.55)';
+        ctx.fillRect(bbx + bbw * 0.65, bby, 2, bbh);
+        ctx.fillRect(bbx + bbw * 0.35, bby, 2, bbh);
       }
 
       // 山林凶潮
@@ -8222,6 +9070,13 @@ const Game = {
         paintText(ctx, '踏风 · 下一刀 +35% · ' + this.windT.toFixed(1) + 's',
           hp.x + hp.w / 2, hp.y - 27, 'rgba(159,230,255,0.95)', 'rgba(0,0,0,0.7)', 3,
           '11px ' + FONT_BRUSH, 700, 'right');
+      }
+      if (p.bindT > 0 || p.slowT > 0) {
+        const labels = [];
+        if (p.bindT > 0) labels.push('根缚 ' + p.bindT.toFixed(1) + 's');
+        if (p.slowT > 0) labels.push('迟缓 ' + p.slowT.toFixed(1) + 's');
+        paintText(ctx, labels.join(' · '), hp.x + hp.w / 2, hp.y - (this.windT > 0 ? 43 : 27),
+          '#ffc083', 'rgba(0,0,0,0.7)', 3, '11px ' + FONT_BRUSH, 700, 'right');
       }
       // 等级
       const lv = this.pd.level || 1;
@@ -8499,17 +9354,19 @@ const Game = {
     }
 
     // 按钮
-    const list = L.title || [];
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i];
-      ctx.fillStyle = 'rgba(10,16,22,0.72)';
-      roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 12);
-      ctx.fill();
-      ctx.strokeStyle = i === 0 ? 'rgba(217,164,65,0.65)' : 'rgba(239,230,210,0.35)';
-      ctx.lineWidth = 1.8;
-      roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 12);
-      ctx.stroke();
-      paintText(ctx, b.label, b.x, b.y + 1, i === 0 ? '#f0d9a0' : THEME.paper, 'rgba(0,0,0,0.5)', 3, '20px ' + FONT_BRUSH, 700, 'center', 'middle');
+    if (!this.domStart) {
+      const list = L.title || [];
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        ctx.fillStyle = 'rgba(10,16,22,0.72)';
+        roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 12);
+        ctx.fill();
+        ctx.strokeStyle = i === 0 ? 'rgba(217,164,65,0.65)' : 'rgba(239,230,210,0.35)';
+        ctx.lineWidth = 1.8;
+        roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 12);
+        ctx.stroke();
+        paintText(ctx, b.label, b.x, b.y + 1, i === 0 ? '#f0d9a0' : THEME.paper, 'rgba(0,0,0,0.5)', 3, '20px ' + FONT_BRUSH, 700, 'center', 'middle');
+      }
     }
 
     paintText(ctx, Input.touchMode ? '左摇杆移动 · 右下「斩」连砍' : 'WASD 移动 · J / 空格 连砍',
@@ -9069,24 +9926,26 @@ const Game = {
     ctx.restore();
     paintText(ctx, '请旋转手机', cx, h / 2 + 40, THEME.paper, 'rgba(0,0,0,0.5)', 4, '26px ' + FONT_BRUSH, 700, 'center');
     paintText(ctx, '横屏游玩 · 墨刃 M1', cx, h / 2 + 66, 'rgba(239,230,210,0.6)', null, 0, '12px ' + FONT_UI, 500, 'center');
-    // 竖屏直接点按钮：尝试自动横屏，成功后自动开始
-    const list = this.portraitButtons();
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i];
-      ctx.fillStyle = 'rgba(10,16,22,0.78)';
-      roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14);
-      ctx.fill();
-      ctx.strokeStyle = i === 0 ? 'rgba(217,164,65,0.75)' : 'rgba(239,230,210,0.35)';
-      ctx.lineWidth = 1.8;
-      roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14);
-      ctx.stroke();
-      paintText(ctx, b.label, b.x, b.y + 1, i === 0 ? '#f0d9a0' : THEME.paper, 'rgba(0,0,0,0.5)', 3, '22px ' + FONT_BRUSH, 700, 'center', 'middle');
-    }
-    if (list.length) {
-      const hy = list[list.length - 1].y + 57;
-      paintText(ctx, this.portraitHint ? '没转过去？打开手机「自动旋转」，再把手机横过来' : '点按钮会尝试自动切到横屏',
-        cx, hy, this.portraitHint ? 'rgba(255,180,120,0.85)' : 'rgba(239,230,210,0.38)', null, 0, '10px ' + FONT_UI, 500, 'center');
-      paintText(ctx, '也可以手动把手机横过来', cx, hy + 18, 'rgba(239,230,210,0.3)', null, 0, '9px ' + FONT_UI, 400, 'center');
+    // 场景页没有 DOM 开始层时，仍用画布按钮兜底
+    if (!this.domStart) {
+      const list = this.portraitButtons();
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        ctx.fillStyle = 'rgba(10,16,22,0.78)';
+        roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14);
+        ctx.fill();
+        ctx.strokeStyle = i === 0 ? 'rgba(217,164,65,0.75)' : 'rgba(239,230,210,0.35)';
+        ctx.lineWidth = 1.8;
+        roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14);
+        ctx.stroke();
+        paintText(ctx, b.label, b.x, b.y + 1, i === 0 ? '#f0d9a0' : THEME.paper, 'rgba(0,0,0,0.5)', 3, '22px ' + FONT_BRUSH, 700, 'center', 'middle');
+      }
+      if (list.length) {
+        const hy = list[list.length - 1].y + 57;
+        paintText(ctx, this.portraitHint ? '没转过去？打开手机「自动旋转」，再把手机横过来' : '点按钮会尝试自动切到横屏',
+          cx, hy, this.portraitHint ? 'rgba(255,180,120,0.85)' : 'rgba(239,230,210,0.38)', null, 0, '10px ' + FONT_UI, 500, 'center');
+        paintText(ctx, '也可以手动把手机横过来', cx, hy + 18, 'rgba(239,230,210,0.3)', null, 0, '9px ' + FONT_UI, 400, 'center');
+      }
     }
   },
 
