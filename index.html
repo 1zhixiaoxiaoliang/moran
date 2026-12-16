@@ -1042,6 +1042,9 @@ const CONFIG = {
     ]
   },
 
+  /* 2026-12-16 难度调整：普通小怪整体加强 0.5 倍率（生命 / 伤害 ×1.5） */
+  mob: { hpMul: 1.5, dmgMul: 1.5 },
+
   spawn: {
     density: 10,
     respawn: 2.2,
@@ -1131,6 +1134,9 @@ const CONFIG = {
     arenaRy: 5.0 * 32,
     hp: 520,
     hpTotalMul: 2,          // 三阶段合计约为旧单管血量的 2 倍
+    hpMul: 1.8,             // 2026-12-16 难度调整：Boss 血量倍率（树妖与狐面剑客同口径）
+    dmgMul: 1.5,            // 2026-12-16 难度调整：Boss 伤害倍率
+    cdMul: 0.85,            // 2026-12-16 难度调整：出招间隔/收招衔接更快
     phases: 3,              // 每阶段独立血池，清空后进入下一阶段
     hpPerLevel: 0.12,
     dmgPerLevel: 0.04,
@@ -1202,21 +1208,21 @@ const CONFIG = {
    ========================================================= */
 
 const RARITY = [
-  { key: 'common', name: '凡品', color: '#efe6d2', affixes: 0, sell: 3,
+  { key: 'common', name: '白', color: '#efe6d2', affixes: 0, sell: 3, req: 1,
     look: { robe: '#d8d2c3', robeDim: '#b8b09d', trim: '#efe6d2', glow: '#efe6d2' },
     names: { weapon: '铁剑', armor: '布衣', trinket: '木珠' } },
-  { key: 'fine', name: '良品', color: '#7fd38c', affixes: 1, sell: 10,
+  { key: 'fine', name: '绿', color: '#7fd38c', affixes: 1, sell: 10, req: 10,
     look: { robe: '#8fb896', robeDim: '#6d936f', trim: '#bfe8c1', glow: '#7fd38c' },
     names: { weapon: '青锋剑', armor: '青衫', trinket: '青玉佩' } },
-  { key: 'spirit', name: '灵品', color: '#6fb7ff', affixes: 2, sell: 30,
+  { key: 'spirit', name: '蓝', color: '#6fb7ff', affixes: 2, sell: 30, req: 20,
     look: { robe: '#7fa9d2', robeDim: '#5d7fa6', trim: '#a9d3ff', glow: '#6fb7ff' },
-    names: { weapon: '流云剑', armor: '云纹道袍', trinket: '灵犀佩' } },
-  { key: 'mystic', name: '玄品', color: '#c48bff', affixes: 3, sell: 80,
+    names: { weapon: '流云剑', armor: '云纹道袍', trinket: '流霞佩' } },
+  { key: 'mystic', name: '紫', color: '#c48bff', affixes: 3, sell: 80, req: 30,
     look: { robe: '#7c5b9d', robeDim: '#5b3f78', trim: '#d3a8ff', glow: '#c48bff' },
-    names: { weapon: '赤霄剑', armor: '玄冥法衣', trinket: '玄玉珏' } },
-  { key: 'immortal', name: '仙品', color: '#ffd166', affixes: 4, sell: 200,
+    names: { weapon: '赤霄剑', armor: '墨云法衣', trinket: '墨玉珏' } },
+  { key: 'immortal', name: '橙', color: '#ffd166', affixes: 4, sell: 200, req: 40,
     look: { robe: '#c8a44f', robeDim: '#987a32', trim: '#ffe9a3', glow: '#ffd166' },
-    names: { weapon: '霜天剑', armor: '天蚕羽衣', trinket: '仙灵珏' } }
+    names: { weapon: '霜天剑', armor: '天蚕羽衣', trinket: '寒星珏' } }
 ];
 
 const SLOT_INFO = {
@@ -1225,14 +1231,14 @@ const SLOT_INFO = {
   trinket: { label: '佩饰', key: 'trinket', baseLabel: '暴击', baseFmt: function (v) { return v + '%'; } }
 };
 
-/* 基础属性区间（凡 / 良 / 灵 / 玄 / 仙） */
+/* 基础属性区间（按品阶 0~4：白 / 绿 / 蓝 / 紫 / 橙） */
 const BASE_RANGES = {
   weapon: [[5, 8], [9, 13], [14, 19], [21, 27], [30, 38]],
   armor: [[2, 3], [4, 5], [6, 8], [9, 12], [14, 18]],
   trinket: [[1, 2], [2, 3], [3, 5], [5, 8], [8, 12]]
 };
 
-/* 词条：ranges 按 良/灵/玄/仙 四档（index 0~3）；内力获取 M3+ 暂不进池 */
+/* 词条：ranges 按绿/蓝/紫/橙四档（index 0~3）；内力获取 M3+ 暂不进池 */
 const AFFIXES = [
   { key: 'atk', label: '攻击', prefix: '破军', unit: '', weight: 4, ranges: [[1, 3], [3, 6], [6, 10], [10, 15]] },
   { key: 'hp', label: '生命', prefix: '长生', unit: '', weight: 0.3, ranges: [[10, 20], [20, 35], [35, 55], [55, 80]] },
@@ -1250,16 +1256,16 @@ for (let i = 0; i < AFFIXES.length; i++) AFFIX_BY_KEY[AFFIXES[i].key] = AFFIXES[
 
 /* 掉落表（出厂默认值，可调） */
 const LOOT = {
-  /* 紫+（玄品/仙品）权重整体降低；装备掉率 equipChance 不变 */
-  imp: { exp: 5, equipChance: 0.18, rarity: [82, 15, 2.7, 0.28, 0.02], gold: { chance: 0.85, min: 1, max: 4 }, potion: { chance: 0.04, type: 'small' } },
-  wisp: { exp: 6, equipChance: 0.20, rarity: [78, 18, 3.4, 0.52, 0.08], gold: { chance: 0.85, min: 2, max: 4 }, potion: { chance: 0.05, type: 'small' } },
-  golem: { exp: 16, equipChance: 0.35, rarity: [57, 30, 10.4, 2.2, 0.4], gold: { chance: 1, min: 5, max: 10 }, potion: { chance: 0.08, type: 'small' } },
+  /* 2026-12-16 调整：装备总掉率与高品质权重整体下调（紫/橙更稀有） */
+  imp: { exp: 5, equipChance: 0.03, rarity: [90, 9.2, 0.75, 0.05, 0], gold: { chance: 0.85, min: 1, max: 4 }, potion: { chance: 0.04, type: 'small' } },
+  wisp: { exp: 6, equipChance: 0.035, rarity: [88, 10.5, 1.3, 0.18, 0.02], gold: { chance: 0.85, min: 2, max: 4 }, potion: { chance: 0.05, type: 'small' } },
+  golem: { exp: 16, equipChance: 0.075, rarity: [72, 21, 5.5, 1.3, 0.2], gold: { chance: 1, min: 5, max: 10 }, potion: { chance: 0.08, type: 'small' } },
   fox: {
-    exp: 8, equipChance: 0.30, rarity: [20, 30, 35, 13, 2],
+    exp: 8, equipChance: 0.05, rarity: [40, 35, 19, 5.3, 0.7],
     gold: { chance: 0.90, min: 2, max: 6 }, potion: { chance: 0.05, type: 'small' },
-    elite: { expMul: 3, equipChance: 1, rarity: [10, 25, 40, 20, 5], gold: { chance: 1, min: 10, max: 20 }, potion: { chance: 0.20, type: 'small' } }
+    elite: { expMul: 3, equipChance: 0.25, rarity: [22, 32, 31, 12, 3], gold: { chance: 1, min: 10, max: 20 }, potion: { chance: 0.20, type: 'small' } }
   },
-  elite: { expMul: 3, equipChance: 1, rarity: [24, 44, 28, 3.4, 0.6], gold: { chance: 1, min: 10, max: 20 }, potion: { chance: 0.20, type: 'small' } }
+  elite: { expMul: 3, equipChance: 0.30, rarity: [34, 40, 21, 4.4, 0.6], gold: { chance: 1, min: 10, max: 20 }, potion: { chance: 0.20, type: 'small' } }
 };
 
 const POTIONS = {
@@ -1268,8 +1274,8 @@ const POTIONS = {
 };
 const POTION_ORDER = ['small', 'large'];
 
-const MAX_ENH = 5;
-const ENHANCE_COST = [40, 90, 180, 320, 500];
+const MAX_ENH = 10;
+const ENHANCE_COST = [40, 90, 180, 320, 500, 760, 1100, 1550, 2150, 2900];
 const BAG_SIZE = 24;
 const PICKUP_RADIUS = 30;
 const DEATH = { equipDropChance: 0.3 };
@@ -1345,7 +1351,7 @@ const Items = {
     return Math.round(item.base * mul);
   },
 
-  /** 名称：品级 · 首词条前缀 装备名 */
+  /** 名称：首词条前缀 + 装备名；品阶不再写进名字，只由颜色区分 */
   name: function (item) {
     const r = RARITY[item.rarity];
     let prefix = '';
@@ -1353,7 +1359,13 @@ const Items = {
       const def = AFFIX_BY_KEY[item.affixes[0].key];
       if (def) prefix = def.prefix + ' ';
     }
-    return r.name + ' · ' + prefix + r.names[item.slot];
+    return prefix + r.names[item.slot];
+  },
+
+  /** 装备需要的角色等级（白 1 / 绿 10 / 蓝 20 / 紫 30 / 橙 40） */
+  levelReq: function (item) {
+    const r = RARITY[item && item.rarity];
+    return r && r.req ? r.req : 1;
   },
 
   baseText: function (item) {
@@ -4004,6 +4016,15 @@ class World {
     fillRect(65, 30, 84, 32, T.STONE);
     fillEllipse(80.5, 31.5, 4.4, 4.2, T.STONE);
 
+    // 2026-12-16：道路（石板路 y=30–32）下方整片打通为可走草地，避免竹丛走廊/剑台一带太窄卡住；
+    // 只改新区域（旧图快照不受影响），原竹林实心 BAMBOO 改为 GRASS，保留原有石板/平台。
+    for (let ty = 33; ty < this.th - 2; ty++) {
+      for (let tx = B.x0; tx < B.fogX && tx < tw - 2; tx++) {
+        const ti = ty * tw + tx;
+        if (tiles[ti] === T.BAMBOO) tiles[ti] = T.GRASS;
+      }
+    }
+
     // 新场景物（全部追加在旧 props 之后，旧快照只认前面的旧 props）
     const entranceSign = this.addProp({
       kind: 'sign', x: B.sign.x, y: B.sign.y,
@@ -4258,15 +4279,16 @@ class World {
     const right = camX + vw / 2;
     const left = camX - vw / 2;
     const bx0 = CONFIG.bamboo.x0 * this.tile, bx1 = CONFIG.bamboo.x1 * this.tile;
-    // 雾竹林里的青灰薄雾：少量层次；lowFx 下只留两层静态薄雾
+    // 雾竹林里的青灰薄雾：只在上半部分（石板路以北）遮挡；下半部分道路已开放，不再盖雾
     if (right > bx0 && left < bx1) {
       const t = this.t || 0;
       const n = lowFx ? 2 : 4;
+      const upperTop = 2 * this.tile, upperBottom = 30 * this.tile;
       ctx.save();
       for (let i = 0; i < n; i++) {
         const drift = lowFx ? 0 : Math.sin(t * 0.08 + i * 1.6) * 0.05;
         const px = bx0 + (((i + 0.55) / n + drift) % 1) * (bx1 - bx0);
-        const py = camY - vh / 2 + ((i * 0.31 + (lowFx ? 0 : t * 0.006)) % 1) * vh;
+        const py = upperTop + ((i * 0.31 + (lowFx ? 0 : t * 0.006)) % 1) * (upperBottom - upperTop);
         ctx.fillStyle = 'rgba(170,197,193,' + (lowFx ? 0.032 : (0.042 + 0.012 * Math.sin(t * 0.5 + i))).toFixed(3) + ')';
         ctx.beginPath();
         ctx.ellipse(px, py, 150, 46, 0.08 + i * 0.05, 0, TAU);
@@ -4659,6 +4681,9 @@ class World {
     if (bambooTiles > 0) {
       ctx.fillStyle = 'rgba(34,88,72,0.62)';
       ctx.fillRect(mx + CONFIG.bamboo.x0 * ts, my + 2 * ts, bambooTiles * ts, Math.min(mh - 4 * ts, (this.th - 4) * ts));
+      // 道路下方已开放区域（下半部分）
+      ctx.fillStyle = 'rgba(66,112,84,0.6)';
+      ctx.fillRect(mx + CONFIG.bamboo.x0 * ts, my + 33 * ts, bambooTiles * ts, (this.th - 2 - 33) * ts);
       // 竹林小径
       ctx.strokeStyle = 'rgba(239,230,210,0.26)';
       ctx.lineWidth = Math.max(2, 2.6 * ts);
@@ -4667,6 +4692,7 @@ class World {
       ctx.lineTo(mx + 58.5 * ts, my + 16 * ts);
       ctx.lineTo(mx + 58.5 * ts, my + 29 * ts);
       ctx.lineTo(mx + 63 * ts, my + 31 * ts);
+      ctx.lineTo(mx + (CONFIG.bamboo.x0 + bambooTiles) * ts, my + 31 * ts);
       ctx.stroke();
       paintText(ctx, CONFIG.bamboo.name, mx + 63.5 * ts, my + 38 * ts,
         'rgba(191,239,255,0.55)', 'rgba(0,0,0,0.55)', 2, '10px ' + FONT_BRUSH, 600, 'center');
@@ -4780,6 +4806,8 @@ class World {
     if (bambooTiles > 0) {
       ctx.fillStyle = 'rgba(34,88,72,0.55)';
       ctx.fillRect(ox + CONFIG.bamboo.x0 * this.tile * scale, oy + 2 * 32 * scale, bambooTiles * this.tile * scale, (this.th - 4) * 32 * scale);
+      ctx.fillStyle = 'rgba(66,112,84,0.6)';
+      ctx.fillRect(ox + CONFIG.bamboo.x0 * this.tile * scale, oy + 33 * 32 * scale, bambooTiles * this.tile * scale, (this.th - 2 - 33) * 32 * scale);
       // 林间小径
       ctx.strokeStyle = 'rgba(239,230,210,0.22)';
       ctx.lineWidth = 1.5;
@@ -4788,6 +4816,7 @@ class World {
       ctx.lineTo(ox + 58.5 * 32 * scale, oy + 16 * 32 * scale);
       ctx.lineTo(ox + 58.5 * 32 * scale, oy + 29 * 32 * scale);
       ctx.lineTo(ox + 63 * 32 * scale, oy + 31 * 32 * scale);
+      ctx.lineTo(ox + (CONFIG.bamboo.x0 + bambooTiles) * 32 * scale, oy + 31 * 32 * scale);
       ctx.stroke();
     }
     // 村子
@@ -5442,6 +5471,7 @@ class Player {
 class Imp {
   constructor(x, y, elite, affix) {
     const C = CONFIG.imp;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
     this.type = 'imp';
     this.x = x;
     this.y = y;
@@ -5450,9 +5480,9 @@ class Imp {
     this.elite = !!elite;
     this.affix = this.elite ? (affix || null) : null;
     const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
-    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1);
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
     this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
-    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1);
+    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
     this.maxHp = this.hp;
     this.radius = C.radius * (this.elite ? CONFIG.elite.scale : 1);
     this.dead = false;
@@ -5840,6 +5870,7 @@ class FoxShade {
   constructor(x, y, elite, affix, opts) {
     opts = opts || {};
     const C = CONFIG.fox;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
     this.type = 'fox';
     this.x = x;
     this.y = y;
@@ -5850,12 +5881,12 @@ class FoxShade {
     this.elite = this.summonedBy ? false : !!elite;
     this.affix = this.elite ? (affix || null) : null;
     const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
-    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1);
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
     if (this.weak) this.dmgMul *= (CONFIG.foxBoss.summonDmgMul || 0.6);
     this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
     let hp = C.hp;
     if (this.weak) hp *= (CONFIG.foxBoss.summonHpMul || 0.5);
-    hp *= (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1);
+    hp *= (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
     this.hp = hp;
     this.maxHp = hp;
     this.radius = C.radius * (this.elite ? CONFIG.elite.scale : (this.weak ? 0.85 : 1));
@@ -6157,6 +6188,7 @@ class FoxShade {
 class Wisp {
   constructor(x, y, elite, affix) {
     const C = CONFIG.wisp;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
     this.type = 'wisp';
     this.x = x;
     this.y = y;
@@ -6165,9 +6197,9 @@ class Wisp {
     this.elite = !!elite;
     this.affix = this.elite ? (affix || null) : null;
     const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
-    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1);
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
     this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
-    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1);
+    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
     this.maxHp = this.hp;
     this.radius = C.radius * (this.elite ? CONFIG.elite.scale : 1);
     this.dead = false;
@@ -6514,6 +6546,7 @@ class Bolt {
 class Golem {
   constructor(x, y, elite, affix) {
     const C = CONFIG.golem;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
     this.type = 'golem';
     this.x = x;
     this.y = y;
@@ -6522,9 +6555,9 @@ class Golem {
     this.elite = !!elite;
     this.affix = this.elite ? (affix || null) : null;
     const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
-    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1);
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
     this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
-    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1);
+    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
     this.maxHp = this.hp;
     this.radius = C.radius * (this.elite ? CONFIG.elite.scale : 1);
     this.dead = false;
@@ -6967,7 +7000,7 @@ class TreeBoss {
     this.level = Math.max(1, level || 1);
     /* 旧版是一条总血量；现在按阶段拆成独立血池，三阶段总量约 2 倍旧血量 */
     this.baseHp = Math.round(C.hp * (1 + C.hpPerLevel * (this.level - 1)));
-    this.totalMaxHp = Math.round(this.baseHp * (C.hpTotalMul || 2));
+    this.totalMaxHp = Math.round(this.baseHp * (C.hpTotalMul || 2) * (C.hpMul || 1));
     const phaseCount = Math.max(1, C.phases || 3);
     this.phaseMaxHp = [];
     let remainHp = this.totalMaxHp;
@@ -6978,7 +7011,7 @@ class TreeBoss {
     }
     this.maxHp = this.phaseMaxHp[0];
     this.hp = this.maxHp;
-    this.dmgMul = 1 + C.dmgPerLevel * (this.level - 1);
+    this.dmgMul = (1 + C.dmgPerLevel * (this.level - 1)) * (C.dmgMul || 1);
     this.dead = false;
     this.active = false;
     this.introT = C.introT;
@@ -7023,7 +7056,7 @@ class TreeBoss {
       this.state = 'rise';
       this.stateT = C.riseT;
       this.contactCd = 0.8;
-      this.actCd = C.cd3;
+      this.actCd = C.cd3 * (C.cdMul || 1);
       if (g && g.onBossPhase3) g.onBossPhase3(this);
     }
     return true;
@@ -7043,7 +7076,7 @@ class TreeBoss {
   }
   cooldownTime() {
     const C = CONFIG.boss;
-    return this.phase >= 3 ? C.cd3 : (this.phase >= 2 ? C.cd2 : C.cd1);
+    return (this.phase >= 3 ? C.cd3 : (this.phase >= 2 ? C.cd2 : C.cd1)) * (C.cdMul || 1);
   }
   slamRange() {
     return CONFIG.boss.slamRange * this.rangeMul();
@@ -7674,7 +7707,7 @@ class FoxBoss {
     this.level = Math.max(1, level || 1);
     // 与 TreeBoss 完全同口径：先取整基础血，再乘总倍率
     const baseHp = Math.round(TB.hp * (1 + TB.hpPerLevel * (this.level - 1)));
-    const treeTotal = Math.round(baseHp * (TB.hpTotalMul || 2));
+    const treeTotal = Math.round(baseHp * (TB.hpTotalMul || 2) * (TB.hpMul || 1));
     this.barMax = treeTotal;
     this.bar = 1;
     this.bars = 2;
@@ -7683,7 +7716,7 @@ class FoxBoss {
     this.totalMaxHp = this.barMax * 2;
     this.phaseMaxHp = [this.barMax, this.barMax];
     this.stage = 'test';
-    this.dmgMul = 1 + (C.dmgPerLevel || 0) * (this.level - 1);
+    this.dmgMul = (1 + (C.dmgPerLevel || 0) * (this.level - 1)) * (TB.dmgMul || 1);
     this.dead = false;
     this.active = true;
     this.returning = false;
@@ -8029,7 +8062,7 @@ class FoxBoss {
       if (this.stateT <= 0) {
         this.state = 'idle';
         this.attackKind = null;
-        this.actCd = rand(C.actCdMin, C.actCdMax);
+        this.actCd = rand(C.actCdMin, C.actCdMax) * (CONFIG.boss.cdMul || 1);
       }
       return;
     }
@@ -8218,7 +8251,7 @@ const Game = {
   domStart: false,
   startSig: '',
   inApp: false,
-    version: '2.18',
+    version: '2.19',
   primaryAction: '',
   startError: '',
   frames: 0,
@@ -10542,7 +10575,7 @@ const Game = {
       ctx.arc(x + 32, y + h / 2, 10, 0, TAU);
       ctx.fill();
     }
-    paintText(ctx, '仙品出世', x + 58, y + 21, '#ffd166', 'rgba(0,0,0,0.6)', 3, '16px ' + FONT_BRUSH, 700);
+    paintText(ctx, RARITY[4].name + '色装备出世', x + 58, y + 21, RARITY[4].color, 'rgba(0,0,0,0.6)', 3, '16px ' + FONT_BRUSH, 700);
     paintText(ctx, Items.name(b.item), x + 58, y + 40, '#ffe9a3', 'rgba(0,0,0,0.55)', 2, '11px ' + FONT_UI, 600);
     ctx.restore();
   },
@@ -10686,6 +10719,12 @@ const Game = {
     const pd = this.pd;
     const idx = pd.bag.indexOf(item);
     if (idx < 0) return;
+    const req = Items.levelReq(item);
+    if ((pd.level || 1) < req) {
+      this.toast('等级不足 · ' + Items.name(item) + ' 需要 Lv.' + req + ' 才能穿戴');
+      this.sfx('denial');
+      return;
+    }
     const slot = item.slot;
     const old = pd.equip[slot];
     pd.bag.splice(idx, 1);
@@ -10852,7 +10891,7 @@ const Game = {
       }
     }
     if (!count) {
-      this.toast('没有可卖的' + RARITY[rarity].name + '装备');
+      this.toast('没有可卖的' + RARITY[rarity].name + '色装备');
       this.sfx('denial');
       return;
     }
@@ -14410,7 +14449,12 @@ const Game = {
     yy += 19;
     paintText(ctx, SLOT_INFO[item.slot].label + ' · 评分 ' + Items.score(item) + ' · 卖价 ' + Items.sellPrice(item),
       tx, yy, 'rgba(239,230,210,0.45)', null, 0, '10px ' + FONT_UI, 500);
-    yy += 24;
+    yy += 18;
+    const reqLv = Items.levelReq(item);
+    const lvOk = (this.pd.level || 1) >= reqLv;
+    paintText(ctx, '需要等级 Lv.' + reqLv + (lvOk ? '' : '（等级不足）'), tx, yy,
+      lvOk ? 'rgba(239,230,210,0.58)' : '#ff8a78', null, 0, '10px ' + FONT_UI, 600);
+    yy += 20;
     paintText(ctx, SLOT_INFO[item.slot].baseLabel + ' +' + (item.slot === 'trinket' ? Items.enhBase(item) + '%' : Items.enhBase(item)) + (item.enh ? '（强化 +' + item.enh + '）' : ''),
       x + 12, yy, 'rgba(239,230,210,0.92)', null, 0, '12px ' + FONT_UI, 600);
     yy += 20;
@@ -14427,7 +14471,10 @@ const Game = {
       yy += 16;
     }
     const btns = [];
-    if (source === 'bag') btns.push({ label: '装备', fn: function () { self.equipFromBag(item); } });
+    if (source === 'bag') {
+      const canEquip = (this.pd.level || 1) >= reqLv;
+      btns.push({ label: canEquip ? '装备' : '需 Lv.' + reqLv, fn: function () { self.equipFromBag(item); }, disabled: !canEquip });
+    }
     else if (source === 'equip') btns.push({ label: '卸下', fn: function () { self.unequip(item.slot); } });
     const cost = Items.enhanceCost(item);
     btns.push({
@@ -14524,7 +14571,7 @@ const Game = {
       }
       const bx = px + 20 + r * ((pw - 50) / 2 + 10);
       this.uiBtn(ctx, bx, yy, (pw - 50) / 2, 34,
-        '一键卖' + RARITY[r].name + '（' + cnt + ' 件 / +' + total + ' 文）',
+        '一键卖' + RARITY[r].name + '色装备（' + cnt + ' 件 / +' + total + ' 文）',
         (function (rar) { return function () { self.sellAllRarity(rar); }; })(r),
         { font: 11, disabled: cnt === 0 });
     }
