@@ -753,6 +753,87 @@ function sortByFeet(list) {
   list.sort(function (a, b) { return (a.sortY == null ? a.y : a.sortY) - (b.sortY == null ? b.y : b.sortY); });
 }
 
+/* 狐面令：程序绘制的特殊道具图标（24px 基准），不加入图标图集 */
+function drawFoxTokenIcon(ctx, x, y, size, alpha) {
+  const s = (size || 22) / 24;
+  ctx.save();
+  ctx.translate(x, y);
+  if (alpha != null) ctx.globalAlpha *= alpha;
+  // 落地影
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(0, 10 * s, 11 * s, 4 * s, 0, 0, TAU);
+  ctx.fill();
+  // 红绳
+  ctx.strokeStyle = 'rgba(200,55,45,0.8)';
+  ctx.lineWidth = 1.6 * s;
+  ctx.beginPath();
+  ctx.moveTo(0, -12 * s);
+  ctx.quadraticCurveTo(-3 * s, -18 * s, 2 * s, -21 * s);
+  ctx.stroke();
+  // 令牌主体
+  ctx.fillStyle = '#16282c';
+  ctx.strokeStyle = '#d9a441';
+  ctx.lineWidth = 1.6 * s;
+  ctx.beginPath();
+  ctx.moveTo(-8 * s, -10 * s);
+  ctx.lineTo(8 * s, -10 * s);
+  ctx.lineTo(11 * s, -3 * s);
+  ctx.lineTo(8 * s, 9 * s);
+  ctx.lineTo(0, 12 * s);
+  ctx.lineTo(-8 * s, 9 * s);
+  ctx.lineTo(-11 * s, -3 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // 内圈
+  ctx.strokeStyle = 'rgba(239,230,210,0.2)';
+  ctx.lineWidth = 1 * s;
+  ctx.beginPath();
+  ctx.moveTo(-6 * s, -7 * s);
+  ctx.lineTo(6 * s, -7 * s);
+  ctx.lineTo(8 * s, -2 * s);
+  ctx.lineTo(6 * s, 7 * s);
+  ctx.lineTo(0, 9 * s);
+  ctx.lineTo(-6 * s, 7 * s);
+  ctx.lineTo(-8 * s, -2 * s);
+  ctx.closePath();
+  ctx.stroke();
+  // 白狐耳
+  ctx.fillStyle = '#f1eee2';
+  ctx.beginPath();
+  ctx.moveTo(-6 * s, -1 * s);
+  ctx.lineTo(-8 * s, -8 * s);
+  ctx.lineTo(-2 * s, -4 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(6 * s, -1 * s);
+  ctx.lineTo(8 * s, -8 * s);
+  ctx.lineTo(2 * s, -4 * s);
+  ctx.closePath();
+  ctx.fill();
+  // 白狐面具
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6.2 * s, 5 * s, 0, 0, TAU);
+  ctx.fill();
+  // 红纹与眼
+  ctx.strokeStyle = '#c8372d';
+  ctx.lineWidth = 1 * s;
+  ctx.beginPath();
+  ctx.moveTo(-5 * s, -1 * s);
+  ctx.lineTo(-2 * s, 0);
+  ctx.moveTo(5 * s, -1 * s);
+  ctx.lineTo(2 * s, 0);
+  ctx.stroke();
+  ctx.fillStyle = '#6b1a18';
+  ctx.beginPath();
+  ctx.arc(-2.6 * s, -0.3 * s, 0.9 * s, 0, TAU);
+  ctx.arc(2.6 * s, -0.3 * s, 0.9 * s, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 </script>
 <script>
 /* ==== js/data/theme.js ==== */
@@ -777,6 +858,8 @@ const THEME = {
   dirt: ['#453f31', '#4b4436', '#403a2d'],
   stone: ['#303c48', '#35424e', '#2c3843'],
   mountain: ['#0c141b', '#101a22'],
+  bamboo: ['#142a26', '#18302a', '#122521'],
+  bambooLeaf: '#2f5a45',
   lantern: '#e5523f'
 };
 
@@ -791,7 +874,8 @@ const FONT_UI = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sa
 
 const CONFIG = {
   tile: 32,
-  map: { w: 53, h: 41 },
+  /* 旧图为 53×41；向东扩到 106×41。旧区域按原尺寸/原种子冻结，新区域独立生成。 */
+  map: { w: 106, h: 41, oldW: 53, oldH: 41 },
 
   camera: { zoomRef: 250, minZoom: 1.45, maxZoom: 2.0 },
 
@@ -813,6 +897,7 @@ const CONFIG = {
       imp: 240,
       wisp: 205,
       golem: 58,
+      fox: 150,
       eliteMul: 0.82,
       heavyMul: 1.45,
       critMul: 1.18,
@@ -827,11 +912,32 @@ const CONFIG = {
     imp: '255,104,84',
     wisp: '183,149,255',
     golem: '255,176,84',
+    fox: '255,118,92',
     boss: '255,140,80'
   },
 
   /* 新手村结界：椭圆，单位=瓦片 */
   village: { cx: 26.5, cy: 31, rx: 10, ry: 8.5 },
+
+  /* 雾竹林：旧图东侧的新区域（x 单位=瓦片）。
+     53–73 雾竹林（狐影/剑台），74–86 大祭坛与石板路，87+ 未开发雾区。 */
+  bamboo: {
+    name: '雾竹林',
+    altarName: '大祭坛',
+    x0: 53,
+    x1: 74,
+    fogX: 87,
+    door: { x0: 51, y0: 15, x1: 52, y1: 17 },
+    sign: { x: 54 * 32 + 16, y: 14 * 32 + 20 },
+    sword: { x: 59 * 32 + 16, y: 16 * 32 + 18 },
+    platform: { x: 63 * 32, y: 31.5 * 32, r: 146 },
+    lamp: { x: 63 * 32, y: 29.5 * 32 },
+    altar: { x: 80.5 * 32, y: 31.5 * 32, r: 142 },
+    spawnTarget: 3,
+    platformTriggerR: 128,
+    mapViewW: 74,
+    groundBakeTiles: 85
+  },
 
   player: {
     baseAtk: 12,
@@ -905,6 +1011,28 @@ const CONFIG = {
     frontReduction: 0.5
   },
 
+  /* 雾竹林小怪：狐影（精英级快妖；只在竹林出现） */
+  fox: {
+    name: '狐影',
+    hp: 120,
+    radius: 12,
+    circleSpeed: 110,
+    warnTime: 0.45,
+    dashSpeed: 440,
+    dashTime: 0.30,
+    dashRange: 260,
+    dashDmg: 9,
+    dashRecover: 0.55,
+    chainChance: 0.35,
+    chainMax: 2,
+    chainWarn: 0.34,
+    cdMin: 0.7,
+    cdMax: 1.3,
+    orbitChangeMin: 0.7,
+    orbitChangeMax: 1.4,
+    spawnT: 0.32
+  },
+
   elite: {
     chance: 0.05, hpMul: 3, dmgMul: 1.35, speedMul: 1.05, scale: 1.3,
     affixes: [
@@ -953,7 +1081,7 @@ const CONFIG = {
   dialogue: { triggerDist: 60, reuseCd: 8 },
 
   /* 交互按钮：靠近 NPC / 可交互物后按 E（或点「交」）才触发对话与语音 */
-  interact: { chief: 64, villager: 56, vendor: 78, manual: 64, ancient: 92, grandpa: 72, cooldown: 0.3 },
+  interact: { chief: 64, villager: 56, vendor: 78, manual: 64, ancient: 92, grandpa: 72, foxSword: 68, foxAltar: 92, cooldown: 0.3 },
 
   save: { key: 'moran.save', bak: 'moran.save.bak', autosave: 10 },
 
@@ -1022,6 +1150,35 @@ const CONFIG = {
     riseT: 1.05,
     chaseSpeed: 62, chaseStop: 8,
     contactDmg: 9, contactCd: 1.05
+  },
+
+  /* 雾竹林隐藏 Boss：狐面剑客（独立于树妖 this.boss，使用 this.foxBoss）。
+     两条血（每条 = 同等级树妖的总血量），合计约树妖 2 倍；同口径随玩家等级成长。 */
+  foxBoss: {
+    name: '狐面剑客',
+    x: 63 * 32,
+    y: 31.5 * 32,
+    radius: 18,
+    introT: 0.7,
+    moveSpeed: 165,
+    returnSpeed: 230,
+    leashDist: 560,
+    healTime: 20,
+    respawnTime: 180,
+    dmgPerLevel: 0.04,
+    summonCount: 2,
+    summonHpMul: 0.5,
+    summonDmgMul: 0.6,
+    summonCd: 10,
+    summonWindup: 0.5,
+    summonRecover: 0.8,
+    /* 招式初值 */
+    dashWindup: 0.62, dashTime: 0.20, dashDist: 215, dashDmg: 18, dashRecover: 1.0,
+    doubleWindup: 0.45, doubleReach: 88, doubleArc: 0.95, doubleDmg1: 10, doubleDmg2: 14, doubleGap: 0.22, doubleRecover: 0.9,
+    tripleCount: 3, tripleWindup: 0.42, tripleChainWarn: 0.30, tripleDashTime: 0.16, tripleDashDist: 170, tripleDmg: 10, tripleRecover: 1.2,
+    foxFireWindup: 0.5, foxFireDmg: 8, foxFireCount: 3, foxFireSpread: 0.30, foxFireRecover: 0.8,
+    crimsonWindup: 0.9, crimsonDmg: 26, crimsonReach: 190, crimsonArc: 0.85, crimsonRecover: 1.3,
+    actCdMin: 0.35, actCdMax: 0.8
   },
 
   ui: {
@@ -1097,6 +1254,11 @@ const LOOT = {
   imp: { exp: 5, equipChance: 0.18, rarity: [82, 15, 2.7, 0.28, 0.02], gold: { chance: 0.85, min: 1, max: 4 }, potion: { chance: 0.04, type: 'small' } },
   wisp: { exp: 6, equipChance: 0.20, rarity: [78, 18, 3.4, 0.52, 0.08], gold: { chance: 0.85, min: 2, max: 4 }, potion: { chance: 0.05, type: 'small' } },
   golem: { exp: 16, equipChance: 0.35, rarity: [57, 30, 10.4, 2.2, 0.4], gold: { chance: 1, min: 5, max: 10 }, potion: { chance: 0.08, type: 'small' } },
+  fox: {
+    exp: 8, equipChance: 0.30, rarity: [20, 30, 35, 13, 2],
+    gold: { chance: 0.90, min: 2, max: 6 }, potion: { chance: 0.05, type: 'small' },
+    elite: { expMul: 3, equipChance: 1, rarity: [10, 25, 40, 20, 5], gold: { chance: 1, min: 10, max: 20 }, potion: { chance: 0.20, type: 'small' } }
+  },
   elite: { expMul: 3, equipChance: 1, rarity: [24, 44, 28, 3.4, 0.6], gold: { chance: 1, min: 10, max: 20 }, potion: { chance: 0.20, type: 'small' } }
 };
 
@@ -1300,13 +1462,15 @@ const Items = {
     if (typeof opts === 'function') { R = opts; opts = null; }
     R = R || Math.random;
     opts = opts || {};
-    const tier = Math.max(0, opts.heatTier || 0);
+    // 狐影掉落不吃凶潮加成（凶潮只让狐影更强）；等级仍按原规则
+    const tier = type === 'fox' ? 0 : Math.max(0, opts.heatTier || 0);
     const level = Math.max(1, opts.level || 1);
     const t = LOOT[type] || LOOT.imp;
     const e = LOOT.elite;
+    const eliteTable = elite ? (t.elite || e) : null;
     const expMul = (1 + 0.12 * tier) * (1 + 0.04 * (level - 1));
-    const exp = Math.round(t.exp * (elite ? e.expMul : 1) * expMul);
-    const table = elite ? e : t;
+    const exp = Math.round(t.exp * (elite ? ((eliteTable && eliteTable.expMul) || e.expMul) : 1) * expMul);
+    const table = elite ? eliteTable : t;
     const out = { exp: exp, gold: 0, potion: null, equip: null };
     const equipChance = Math.min(1, table.equipChance + 0.015 * tier);
     if (R() < equipChance) {
@@ -1949,7 +2113,8 @@ const SaveManager = {
       version: 4,
       flags: {
         metChief: false, questStage: 0, quest1Kills: 0, learnedDodge: false, bossDefeated: false, bossRespawnAt: 0,
-        grandpaQuest: 0, grandpaKills: 0, grandpaSkill: ''
+        grandpaQuest: 0, grandpaKills: 0, grandpaSkill: '',
+        foxQuest: 0, foxBossRespawnAt: 0, foxToken: 0, foxFirstDrops: []
       },
       stats: { kills: 0, bestCombo: 0, deaths: 0, playTime: 0 },
       settings: { sound: true, music: true, voice: true, vibration: true, autoPotion: '30' },
@@ -2006,6 +2171,20 @@ const SaveManager = {
     if (['wind', 'guard', 'heal'].indexOf(data.flags.grandpaSkill) < 0) data.flags.grandpaSkill = '';
     if (data.flags.grandpaSkill && data.flags.grandpaQuest < 4) data.flags.grandpaQuest = 4;
     if (data.flags.grandpaQuest >= 4 && !data.flags.grandpaSkill) data.flags.grandpaQuest = 3;
+    // 雾竹林隐藏任务：旧档只补默认值（不升存档版本）
+    data.flags.foxQuest = Math.max(0, Math.min(3, Math.floor(Number(data.flags.foxQuest) || 0)));
+    data.flags.foxBossRespawnAt = Math.max(0, Math.floor(Number(data.flags.foxBossRespawnAt) || 0));
+    if (data.flags.foxQuest < 3) data.flags.foxBossRespawnAt = 0;
+    data.flags.foxToken = data.flags.foxToken ? 1 : 0;
+    data.flags.foxFirstDrops = Array.isArray(data.flags.foxFirstDrops) ? data.flags.foxFirstDrops.filter(function (d) {
+      if (!d || typeof d !== 'object') return false;
+      if (typeof d.x !== 'number' || !isFinite(d.x) || typeof d.y !== 'number' || !isFinite(d.y)) return false;
+      if (d.type === 'gold') return Number(d.gold) > 0;
+      if (d.type === 'potion') return d.potion === 'small' || d.potion === 'large';
+      if (d.type === 'equip') return !!d.item;
+      if (d.type === 'foxToken') return true;
+      return false;
+    }) : [];
     data.stats = Object.assign({}, f.stats, data.stats || {});
     data.settings = Object.assign({}, f.settings, data.settings || {});
     if (['30', '50', 'off'].indexOf(data.settings.autoPotion) < 0) data.settings.autoPotion = '30';
@@ -2376,8 +2555,8 @@ const Input = {
    瓦片 32px，53×41 格；南边新手村（结界），北边林间空地
    ========================================================= */
 
-const T = { GRASS: 0, DIRT: 1, STONE: 2, MOUNTAIN: 3 };
-const SOLID_TILE = [false, false, false, true];
+const T = { GRASS: 0, DIRT: 1, STONE: 2, MOUNTAIN: 3, BAMBOO: 4 };
+const SOLID_TILE = [false, false, false, true, true];
 
 /* ---------------- 道具绘制 ---------------- */
 
@@ -2977,6 +3156,176 @@ function drawStoneLanternSprite(ctx, p, game) {
   ctx.fill();
 }
 
+/* 雾竹林：装饰竹丛（非碰撞；地面已有竹林实心瓦片挡路） */
+function drawBambooSprite(ctx, p, game) {
+  const x = p.x, y = p.y;
+  const s = p.scale || 1;
+  const t = game ? game.worldT : 0;
+  const seed = p.seed || 0;
+  const sway = Math.sin(t * 0.9 + seed) * 2.2 * s;
+  drawShadow(ctx, x, y + 3, 15 * s, 5 * s, 0.26);
+  for (let i = 0; i < 4; i++) {
+    const ox = (i - 1.5) * 6 * s;
+    const h = (44 + ((seed * 17 + i * 23) % 27)) * s;
+    const lean = (i % 2 ? 1 : -1) * (3 + i) * s + sway * 0.35;
+    const bx = x + ox, by = y;
+    const tx = bx + lean, ty = by - h;
+    ctx.strokeStyle = i % 2 ? '#1c3b30' : '#264b3a';
+    ctx.lineWidth = Math.max(1.6, (3.2 - i * 0.25) * s);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx + lean * 0.3, by - h * 0.55, tx, ty);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,220,190,0.18)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) {
+      const kk = k / 4;
+      const nx = bx + lean * kk * 0.8, ny = by - h * kk;
+      ctx.beginPath();
+      ctx.moveTo(nx - 3 * s, ny);
+      ctx.lineTo(nx + 3 * s, ny);
+      ctx.stroke();
+    }
+    for (let k = 0; k < 4; k++) {
+      const ang = -0.7 + k * 0.45 + Math.sin(t * 1.3 + seed + i) * 0.06;
+      ctx.save();
+      ctx.translate(tx, ty + (k % 2) * 4 * s);
+      ctx.rotate(ang);
+      ctx.fillStyle = k % 2 ? 'rgba(48,96,68,0.72)' : 'rgba(61,116,84,0.58)';
+      ctx.beginPath();
+      ctx.ellipse(10 * s, 0, 11 * s, 2.3 * s, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+/* 入口第一空地的半埋断剑（隐藏任务触发点） */
+function drawFoxSwordSprite(ctx, p, game) {
+  const x = p.x, y = p.y;
+  const t = game ? game.worldT : 0;
+  drawShadow(ctx, x, y + 3, 14, 5, 0.3);
+  ctx.fillStyle = '#27343b';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 1, 15, 6, 0, 0, TAU);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(x, y - 2);
+  ctx.rotate(-0.34);
+  ctx.fillStyle = '#9aa7a8';
+  ctx.beginPath();
+  ctx.moveTo(-2, 0);
+  ctx.lineTo(-3, -29);
+  ctx.lineTo(0, -43);
+  ctx.lineTo(3, -28);
+  ctx.lineTo(2, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,14,0.85)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#c9a441';
+  ctx.fillRect(-7, -5, 14, 4);
+  ctx.fillStyle = '#3a2c1e';
+  ctx.fillRect(-2, 2, 4, 15);
+  ctx.restore();
+  const gl = 0.45 + 0.35 * Math.sin(t * 2.6);
+  ctx.strokeStyle = 'rgba(255,226,154,' + gl.toFixed(2) + ')';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(x - 11, y - 31);
+  ctx.lineTo(x + 9, y - 37);
+  ctx.stroke();
+}
+
+function drawSteleSprite(ctx, p, game) {
+  const x = p.x, y = p.y;
+  const t = game ? game.worldT : 0;
+  drawShadow(ctx, x, y + 2, 15, 5, 0.3);
+  ctx.fillStyle = '#2f3a42';
+  ctx.beginPath();
+  ctx.moveTo(x - 12, y);
+  ctx.lineTo(x - 10, y - 30);
+  ctx.lineTo(x - 2, y - 39);
+  ctx.lineTo(x + 7, y - 35);
+  ctx.lineTo(x + 12, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(5,9,12,0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(239,230,210,0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y - 28);
+  ctx.lineTo(x - 3, y - 16);
+  ctx.lineTo(x + 3, y - 24);
+  ctx.stroke();
+  if (p.glow) {
+    ctx.fillStyle = 'rgba(229,82,63,' + (0.35 + Math.sin(t * 2) * 0.12).toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.arc(x, y - 20, 2.2, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/* 大祭坛尽头的巨大封印黑影和红光（本版不可战斗） */
+function drawBigAltarSprite(ctx, p, game) {
+  const x = p.x, y = p.y;
+  const t = game ? game.worldT : 0;
+  const s = p.scale || 0.82;
+  const pulse = 0.55 + Math.sin(t * 2.1) * 0.2;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(5,9,12,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(0, -100, 105, 97, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(3,6,8,0.9)';
+  // 躯干与头
+  ctx.beginPath();
+  ctx.ellipse(0, -115, 58, 96, 0, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, -214, 44, 38, 0, 0, TAU);
+  ctx.fill();
+  // 竖耳 / 角
+  ctx.beginPath();
+  ctx.moveTo(-38, -228);
+  ctx.lineTo(-62, -292);
+  ctx.lineTo(-16, -240);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(38, -228);
+  ctx.lineTo(62, -292);
+  ctx.lineTo(16, -240);
+  ctx.closePath();
+  ctx.fill();
+  // 肩与锁链
+  ctx.strokeStyle = 'rgba(140,32,28,0.45)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-62, -160);
+  ctx.lineTo(62, -160);
+  ctx.moveTo(-55, -130);
+  ctx.lineTo(55, -130);
+  ctx.stroke();
+  // 红光眼
+  ctx.fillStyle = 'rgba(245,70,50,' + pulse.toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.arc(-17, -216, 4.2, 0, TAU);
+  ctx.arc(17, -216, 4.2, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(245,70,50,' + (0.2 + pulse * 0.18).toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.ellipse(0, -82, 72, 26, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 /* 林间纸人祭坛 */
 function drawShrineSprite(ctx, p, game) {
   const x = p.x, y = p.y;
@@ -3174,8 +3523,11 @@ class World {
   constructor() {
     const V = CONFIG.village;
     this.tile = CONFIG.tile;
-    this.tw = CONFIG.map.w;
-    this.th = CONFIG.map.h;
+    this.oldTw = CONFIG.map.oldW || 53;
+    this.oldTh = CONFIG.map.oldH || CONFIG.map.h;
+    /* 先按旧的 53×41 完整生成旧图，再扩宽；旧图的随机数序列不能被新区域消耗。 */
+    this.tw = this.oldTw;
+    this.th = this.oldTh;
     this.w = this.tw * this.tile;
     this.h = this.th * this.tile;
     this.vcx = V.cx * this.tile;
@@ -3188,15 +3540,24 @@ class World {
     this.trees = [];
     this.solids = [];
     this.spawns = [];
+    this.bambooSpawns = [];
     this.glowSpots = [];
     this.groundCanvas = null;
     this.groundScale = 1.5;
+    this.groundBakeTiles = this.tw;
+    this.groundBakeW = this.w;
+    this.mapViewW = this.w;
     this.villagers = [];
     this.signs = [];
     this.vendor = null;
+    this.foxSword = null;
+    this.foxLamp = null;
+    this.bigAltar = null;
     this.t = 0;
     this.generate();
     this.buildSpawns();
+    this.expandMap();
+    this.buildBambooSpawns();
   }
 
   idx(tx, ty) { return ty * this.tw + tx; }
@@ -3208,6 +3569,21 @@ class World {
     const dx = (x - this.vcx) / this.vrx;
     const dy = (y - this.vcy) / this.vry;
     return dx * dx + dy * dy <= 1;
+  }
+
+  /* 区域名：旧图（新手村/山林）→ 雾竹林 → 大祭坛 → 未开发雾区 */
+  regionAt(x, y) {
+    if (this.insideBarrier(x, y)) return '新手村';
+    const B = CONFIG.bamboo;
+    const tx = x / this.tile;
+    if (tx >= B.x0 && tx < B.x1) return B.name;
+    if (tx >= B.x1 && tx < B.fogX) return B.altarName;
+    if (tx >= B.fogX) return '未开发';
+    return '山林';
+  }
+
+  inBamboo(x, y) {
+    return this.regionAt(x, y) === CONFIG.bamboo.name;
   }
 
   solidRect(x0, y0, x1, y1) {
@@ -3564,6 +3940,161 @@ class World {
     this.spawns = list;
   }
 
+  /* 旧图生成完成后再向东扩张：复制旧图 → 铺新区 → 追加新物件。
+     只用独立随机数生成新区域，旧图 53×41 的 tiles/props/spawns 保持原样（门洞除外）。 */
+  expandMap() {
+    const B = CONFIG.bamboo;
+    const tw = CONFIG.map.w, th = CONFIG.map.h;
+    const oldTw = this.oldTw, oldTh = this.oldTh;
+    const oldTiles = this.tiles, oldShade = this.shade;
+    const R = mulberry32(0x0B00B5EE);
+    const tiles = new Uint8Array(tw * th);
+    const shade = new Uint8Array(tw * th);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < oldTw; x++) {
+        tiles[y * tw + x] = oldTiles[y * oldTw + x];
+        shade[y * tw + x] = oldShade[y * oldTw + x];
+      }
+    }
+    for (let y = 0; y < th; y++) {
+      for (let x = oldTw; x < tw; x++) {
+        const i = y * tw + x;
+        let type = T.BAMBOO;
+        if (x >= tw - 2 || y < 2 || y >= th - 2) type = T.MOUNTAIN;
+        else if (x >= B.fogX) type = T.MOUNTAIN;
+        tiles[i] = type;
+        shade[i] = (R() * 3) | 0;
+      }
+    }
+    this.tw = tw;
+    this.th = th;
+    this.w = tw * this.tile;
+    this.h = th * this.tile;
+    this.tiles = tiles;
+    this.shade = shade;
+    this.oldPropsCount = this.props.length;
+    this.groundBakeTiles = Math.min(tw, B.groundBakeTiles || 85);
+    this.groundBakeW = this.groundBakeTiles * this.tile;
+    this.mapViewW = (B.mapViewW || B.x1) * this.tile;
+
+    const setTile = function (x, y, type) {
+      if (x >= oldTw && x < tw - 2 && y >= 2 && y < th - 2) tiles[y * tw + x] = type;
+    };
+    const fillRect = function (x0, y0, x1, y1, type) {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setTile(x, y, type);
+    };
+    const fillEllipse = function (cx, cy, rx, ry, type) {
+      for (let y = Math.floor(cy - ry - 1); y <= Math.ceil(cy + ry + 1); y++) {
+        for (let x = Math.floor(cx - rx - 1); x <= Math.ceil(cx + rx + 1); x++) {
+          const dx = ((x + 0.5) - cx) / rx, dy = ((y + 0.5) - cy) / ry;
+          if (dx * dx + dy * dy <= 1) setTile(x, y, type);
+        }
+      }
+    };
+
+    // 旧图唯一改动：东侧山体开门洞（6 格）
+    for (let y = B.door.y0; y <= B.door.y1; y++) {
+      for (let x = B.door.x0; x <= B.door.x1; x++) tiles[y * tw + x] = T.DIRT;
+    }
+    // 入口小径、第一空地、竹丛走廊、剑台、石板路、大祭坛
+    fillRect(B.x0, B.door.y0, B.x0 + 3, B.door.y1, T.DIRT);
+    fillEllipse(58.5, 16, 3.4, 3.0, T.GRASS);
+    fillRect(57, 17, 60, 31, T.GRASS);
+    fillEllipse(63, 31.5, 4.6, 4.5, T.STONE);
+    fillRect(65, 30, 84, 32, T.STONE);
+    fillEllipse(80.5, 31.5, 4.4, 4.2, T.STONE);
+
+    // 新场景物（全部追加在旧 props 之后，旧快照只认前面的旧 props）
+    const entranceSign = this.addProp({
+      kind: 'sign', x: B.sign.x, y: B.sign.y,
+      signText: '竹深有剑声，无路莫入。',
+      solid: { x: B.sign.x - 12, y: B.sign.y - 16, w: 24, h: 16 },
+      draw: drawSignSprite
+    });
+    this.signs.push(entranceSign);
+
+    this.foxSword = this.addProp({
+      kind: 'foxSword', x: B.sword.x, y: B.sword.y,
+      draw: drawFoxSwordSprite
+    });
+
+    this.foxLamp = this.addProp({
+      kind: 'foxLamp', x: B.lamp.x, y: B.lamp.y, seed: 31,
+      solid: { x: B.lamp.x - 8, y: B.lamp.y - 10, w: 16, h: 12 },
+      draw: drawStoneLanternSprite
+    });
+
+    this.addProp({
+      kind: 'stele', x: 56 * 32 + 16, y: 20 * 32 + 16, glow: false,
+      solid: { x: 56 * 32 + 4, y: 20 * 32 + 2, w: 24, h: 16 },
+      draw: drawSteleSprite
+    });
+    this.addProp({
+      kind: 'stele', x: 78 * 32 + 16, y: 27 * 32 + 16, glow: true,
+      solid: { x: 78 * 32 + 4, y: 27 * 32 + 2, w: 24, h: 16 },
+      draw: drawSteleSprite
+    });
+
+    const altarLanterns = [
+      { x: B.altar.x - 92, y: B.altar.y - 78, seed: 41 },
+      { x: B.altar.x - 92, y: B.altar.y + 78, seed: 42 },
+      { x: B.altar.x + 64, y: B.altar.y - 92, seed: 43 },
+      { x: B.altar.x + 64, y: B.altar.y + 92, seed: 44 }
+    ];
+    for (let i = 0; i < altarLanterns.length; i++) {
+      const l = altarLanterns[i];
+      this.addProp({
+        kind: 'stonelantern', x: l.x, y: l.y, seed: l.seed,
+        solid: { x: l.x - 8, y: l.y - 10, w: 16, h: 12 },
+        draw: drawStoneLanternSprite
+      });
+    }
+
+    this.bigAltar = this.addProp({
+      kind: 'bigAltar', x: B.altar.x, y: B.altar.y + 2 * 32,
+      scale: 0.82, sortY: B.altar.y - 6 * 32, draw: drawBigAltarSprite
+    });
+
+    // 雾竹林装饰竹丛：只放在实心竹林瓦片上，不挡路
+    for (let i = 0; i < 58; i++) {
+      const tx = B.x0 + Math.floor(R() * (B.fogX - B.x0 - 2));
+      const ty = 2 + Math.floor(R() * (this.th - 4));
+      if (tiles[ty * tw + tx] !== T.BAMBOO) continue;
+      const x = tx * 32 + 16 + (R() * 10 - 5);
+      const y = ty * 32 + 16 + (R() * 8 - 4);
+      this.addProp({
+        kind: 'bamboo', x: x, y: y, scale: 0.78 + R() * 0.42, seed: R() * 100,
+        draw: drawBambooSprite
+      });
+    }
+
+    // 新区域暖光 / 祭坛红光
+    this.glowSpots.push({ x: B.lamp.x, y: B.lamp.y - 20, r: 84, color: 'rgba(229,180,90,0.10)' });
+    for (let i = 0; i < altarLanterns.length; i++) {
+      const l = altarLanterns[i];
+      this.glowSpots.push({ x: l.x, y: l.y - 20, r: 84, color: 'rgba(229,180,90,0.10)' });
+    }
+    this.glowSpots.push({ x: B.altar.x, y: B.altar.y, r: 220, color: 'rgba(229,66,50,0.10)' });
+    const fogX = B.fogX * this.tile;
+    this.glowSpots.push({ x: fogX + 120, y: 18 * this.tile, r: 420, color: 'rgba(126,160,170,0.045)' });
+  }
+
+  buildBambooSpawns() {
+    const list = [];
+    const B = CONFIG.bamboo;
+    for (let ty = 2; ty <= 38; ty++) {
+      for (let tx = B.x0; tx < B.x1; tx++) {
+        if (this.tileSolid(tx, ty)) continue;
+        const x = tx * this.tile + 16;
+        const y = ty * this.tile + 20;
+        if (this.insideBarrier(x, y)) continue;
+        if (this.solidRect(x - 14, y - 14, x + 14, y + 6)) continue;
+        list.push({ x: x, y: y });
+      }
+    }
+    this.bambooSpawns = list;
+  }
+
   /* ---------------- 渲染 ---------------- */
   drawGround(ctx, camX, camY, vw, vh) {
     const left = camX - vw / 2, right = camX + vw / 2;
@@ -3578,6 +4109,19 @@ class World {
       const ey = Math.min(this.groundCanvas.height, Math.ceil((bottom + 40) * s));
       if (ex > sx && ey > sy) {
         ctx.drawImage(this.groundCanvas, sx, sy, ex - sx, ey - sy, sx / s, sy / s, (ex - sx) / s, (ey - sy) / s);
+      }
+      // 雾区不烘焙：镜头越过已烘焙宽度时用瓦片回退补上（会被雾层盖住）
+      const bw = this.groundBakeW || this.w;
+      if (right > bw) {
+        const fx0 = Math.max(0, Math.ceil(bw / this.tile) - 1);
+        const fx1 = Math.min(this.tw - 1, Math.floor(right / this.tile) + 1);
+        const fy0 = Math.max(0, Math.floor(top / this.tile) - 1);
+        const fy1 = Math.min(this.th - 1, Math.floor(bottom / this.tile) + 1);
+        for (let ty = fy0; ty <= fy1; ty++) {
+          for (let tx = fx0; tx <= fx1; tx++) {
+            if (tx * this.tile + this.tile > bw) this.drawTile(ctx, tx, ty);
+          }
+        }
       }
       return;
     }
@@ -3594,20 +4138,21 @@ class World {
     this.drawGroundDetails(ctx);
   }
 
-  /* 整张地面烘焙到离屏画布，每帧不再逐瓦片绘制 */
+  /* 已开放区域烘焙到离屏画布（只烘到雾区前，宽度控制在 4096 以内），雾区用瓦片回退 */
   buildGround() {
     if (this.groundCanvas !== null) return;
     if (typeof document === 'undefined' || !document.createElement) { this.groundCanvas = false; return; }
     try {
       const s = this.groundScale;
       const c = document.createElement('canvas');
-      c.width = Math.ceil(this.w * s);
+      const bakeW = this.groundBakeW || this.w;
+      c.width = Math.ceil(bakeW * s);
       c.height = Math.ceil(this.h * s);
       const g = c.getContext('2d');
       if (!g) { this.groundCanvas = false; return; }
       g.scale(s, s);
       for (let ty = 0; ty < this.th; ty++) {
-        for (let tx = 0; tx < this.tw; tx++) this.drawTile(g, tx, ty);
+        for (let tx = 0; tx < this.groundBakeTiles; tx++) this.drawTile(g, tx, ty);
       }
       this.drawGroundDetails(g);
       // 噪点纹理也烘焙进去
@@ -3626,7 +4171,7 @@ class World {
           const pat = g.createPattern(n, 'repeat');
           if (pat) {
             g.fillStyle = pat;
-            g.fillRect(0, 0, this.w, this.h);
+            g.fillRect(0, 0, bakeW, this.h);
           }
         }
       } catch (e) { /* 噪点失败不影响游戏 */ }
@@ -3664,6 +4209,93 @@ class World {
     ctx.beginPath();
     ctx.ellipse(vx, vy, 118, 100, 0, 0, TAU);
     ctx.stroke();
+    ctx.restore();
+
+    // 雾竹林：剑台阵纹与大祭坛阵纹（都烘焙进地面）
+    const B = CONFIG.bamboo;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(239,230,210,0.10)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(B.platform.x, B.platform.y, 108, 72, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(239,230,210,0.07)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(B.platform.x, B.platform.y, 78, 52, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(126,224,255,0.06)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(B.platform.x - 116, B.platform.y);
+    ctx.lineTo(B.platform.x + 116, B.platform.y);
+    ctx.moveTo(B.platform.x, B.platform.y - 78);
+    ctx.lineTo(B.platform.x, B.platform.y + 78);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(229,82,63,0.16)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(B.altar.x, B.altar.y, 126, 86, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(239,230,210,0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(B.altar.x, B.altar.y, 84, 58, 0, 0, TAU);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + 0.2;
+      ctx.beginPath();
+      ctx.moveTo(B.altar.x + Math.cos(a) * 34, B.altar.y + Math.sin(a) * 23);
+      ctx.lineTo(B.altar.x + Math.cos(a) * 114, B.altar.y + Math.sin(a) * 78);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* 未开发雾区：只覆盖 x≥fogX 的右侧；lowFx 下保持静态薄一些 */
+  drawFog(ctx, camX, camY, vw, vh, lowFx) {
+    const fx = CONFIG.bamboo.fogX * this.tile;
+    const right = camX + vw / 2;
+    const left = camX - vw / 2;
+    const bx0 = CONFIG.bamboo.x0 * this.tile, bx1 = CONFIG.bamboo.x1 * this.tile;
+    // 雾竹林里的青灰薄雾：少量层次；lowFx 下只留两层静态薄雾
+    if (right > bx0 && left < bx1) {
+      const t = this.t || 0;
+      const n = lowFx ? 2 : 4;
+      ctx.save();
+      for (let i = 0; i < n; i++) {
+        const drift = lowFx ? 0 : Math.sin(t * 0.08 + i * 1.6) * 0.05;
+        const px = bx0 + (((i + 0.55) / n + drift) % 1) * (bx1 - bx0);
+        const py = camY - vh / 2 + ((i * 0.31 + (lowFx ? 0 : t * 0.006)) % 1) * vh;
+        ctx.fillStyle = 'rgba(170,197,193,' + (lowFx ? 0.032 : (0.042 + 0.012 * Math.sin(t * 0.5 + i))).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.ellipse(px, py, 150, 46, 0.08 + i * 0.05, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (right < fx - 70) return;
+    const top = camY - vh / 2 - 80, bottom = camY + vh / 2 + 80;
+    ctx.save();
+    const grad = ctx.createLinearGradient(fx - 70, 0, fx + 110, 0);
+    grad.addColorStop(0, 'rgba(160,184,180,0)');
+    grad.addColorStop(0.45, 'rgba(160,184,180,0.24)');
+    grad.addColorStop(1, 'rgba(150,176,172,0.82)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(fx - 70, top, 180, bottom - top);
+    ctx.fillStyle = 'rgba(150,176,172,0.82)';
+    ctx.fillRect(fx + 110, top, Math.max(0, this.w - (fx + 110)), bottom - top);
+    if (!lowFx) {
+      const t = this.t || 0;
+      for (let i = 0; i < 5; i++) {
+        const x = fx + 80 + Math.sin(t * 0.12 + i * 1.7) * 50 + i * 34;
+        const y = camY - vh / 2 + ((i * 83 + t * 9) % Math.max(1, vh));
+        ctx.fillStyle = 'rgba(190,210,205,' + (0.05 + 0.035 * Math.sin(t * 0.6 + i)).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 70 + i * 16, 24 + i * 5, 0.1 + i * 0.06, 0, TAU);
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
@@ -3713,6 +4345,27 @@ class World {
       }
       ctx.fillStyle = 'rgba(239,230,210,0.035)';
       ctx.fillRect(x + 2, y + 2, 28, 2);
+    } else if (type === T.BAMBOO) {
+      // 雾竹林：实心竹丛地面（可走的小径/空地已在生成时挖成草/石/土）
+      ctx.fillStyle = THEME.bamboo[this.shade[i] % 3];
+      ctx.fillRect(x, y, 32, 32);
+      ctx.strokeStyle = 'rgba(72,120,88,0.20)';
+      ctx.lineWidth = 1;
+      const bx = x + 6 + h * 20, by = y + 4;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + 1, by + 24);
+      ctx.moveTo(bx + 9, by + 6);
+      ctx.lineTo(bx + 10, by + 27);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(8,18,14,0.35)';
+      for (let k = 0; k < 3; k++) {
+        const ly = by + 7 + k * 7 + (h * 11 % 4);
+        ctx.beginPath();
+        ctx.moveTo(bx + 1, ly);
+        ctx.lineTo(bx + 6, ly - 2.5);
+        ctx.stroke();
+      }
     } else {
       // 山体
       ctx.fillStyle = THEME.mountain[this.shade[i] % 2];
@@ -3766,7 +4419,7 @@ class World {
   }
 
   /* 大地图（点击小地图弹出） */
-  drawBigMap(ctx, x, y, w, h, player, enemies, clue) {
+  _drawBigMapLegacy(ctx, x, y, w, h, player, enemies, clue) {
     ctx.save();
     ctx.fillStyle = 'rgba(8,12,18,0.96)';
     roundRect(ctx, x, y, w, h, 14);
@@ -3884,7 +4537,7 @@ class World {
     ctx.restore();
   }
 
-  drawMinimap(ctx, x, y, r, player, enemies, clue) {
+  _drawMinimapLegacy(ctx, x, y, r, player, enemies, clue) {
     ctx.save();
     circlePath(ctx, x, y, r);
     ctx.clip();
@@ -3944,6 +4597,247 @@ class World {
     ctx.fillStyle = '#efe6d2';
     const px = ox + player.x * scale;
     const py = oy + player.y * scale;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(player.face + Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(-3, 3);
+    ctx.lineTo(3, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+
+    // 外圈
+    ctx.strokeStyle = 'rgba(239,230,210,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(239,230,210,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, r - 5, 0, TAU);
+    ctx.stroke();
+    paintText(ctx, '北', x, y - r - 7, 'rgba(239,230,210,0.65)', null, 0, '9px ' + FONT_UI, 600, 'center');
+  }
+
+  /* 新版地图：只画到雾竹林（地图视图宽 mapViewW），不画大祭坛/雾区，不标断剑/剑台/任务 */
+  drawBigMap(ctx, x, y, w, h, player, enemies, clue) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,12,18,0.96)';
+    roundRect(ctx, x, y, w, h, 14);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239,230,210,0.28)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, y, w, h, 14);
+    ctx.stroke();
+
+    const drewMapIcon = GameIcons.drawKey(ctx, 'map', x + 34, y + 24, 26);
+    paintText(ctx, '地 图', drewMapIcon ? x + 54 : x + 22, y + 30, 'rgba(239,230,210,0.9)', null, 0, '17px ' + FONT_BRUSH, 700);
+    paintText(ctx, '点击任意处关闭', x + w - 22, y + 28, 'rgba(239,230,210,0.4)', null, 0, '10px ' + FONT_UI, 500, 'right');
+
+    const padX = 22, padTop = 44, padBottom = 32;
+    const viewW = this.mapViewW || this.w;
+    const availW = w - padX * 2, availH = h - padTop - padBottom;
+    const s = Math.min(availW / viewW, availH / this.h);
+    const mw = viewW * s, mh = this.h * s;
+    const mx = x + (w - mw) / 2;
+    const my = y + padTop + (availH - mh) / 2;
+    const ts = this.tile * s;
+    const viewTiles = viewW / this.tile;
+    const oldTiles = this.oldTw;
+    const bambooTiles = Math.min(viewTiles, CONFIG.bamboo.x1) - CONFIG.bamboo.x0;
+
+    ctx.fillStyle = 'rgba(18,30,38,0.95)';
+    ctx.fillRect(mx, my, mw, mh);
+    // 旧地图的森林（上半）
+    ctx.fillStyle = 'rgba(40,80,60,0.45)';
+    ctx.fillRect(mx, my, oldTiles * ts, Math.min(mh, 22 * ts));
+    // 雾竹林（只画到 mapViewW）
+    if (bambooTiles > 0) {
+      ctx.fillStyle = 'rgba(34,88,72,0.62)';
+      ctx.fillRect(mx + CONFIG.bamboo.x0 * ts, my + 2 * ts, bambooTiles * ts, Math.min(mh - 4 * ts, (this.th - 4) * ts));
+      // 竹林小径
+      ctx.strokeStyle = 'rgba(239,230,210,0.26)';
+      ctx.lineWidth = Math.max(2, 2.6 * ts);
+      ctx.beginPath();
+      ctx.moveTo(mx + CONFIG.bamboo.door.x0 * ts, my + 16 * ts);
+      ctx.lineTo(mx + 58.5 * ts, my + 16 * ts);
+      ctx.lineTo(mx + 58.5 * ts, my + 29 * ts);
+      ctx.lineTo(mx + 63 * ts, my + 31 * ts);
+      ctx.stroke();
+      paintText(ctx, CONFIG.bamboo.name, mx + 63.5 * ts, my + 38 * ts,
+        'rgba(191,239,255,0.55)', 'rgba(0,0,0,0.55)', 2, '10px ' + FONT_BRUSH, 600, 'center');
+    }
+    // 林间空地
+    ctx.fillStyle = 'rgba(150,135,100,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(mx + 26 * this.tile * s, my + 12 * this.tile * s, 6.4 * this.tile * s, 5.4 * this.tile * s, 0, 0, TAU);
+    ctx.fill();
+    // 路
+    ctx.strokeStyle = 'rgba(239,230,210,0.35)';
+    ctx.lineWidth = Math.max(2, 4 * ts);
+    ctx.beginPath();
+    ctx.moveTo(mx + 26 * ts, my + 23 * ts);
+    ctx.lineTo(mx + 26 * ts, my + 12 * ts);
+    ctx.stroke();
+    // 村子 + 结界
+    ctx.fillStyle = 'rgba(200,189,166,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(mx + this.vcx * s, my + this.vcy * s, this.vrx * s, this.vry * s, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(126,224,255,0.85)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // 旧树
+    ctx.fillStyle = 'rgba(50,100,76,0.8)';
+    for (let i = 0; i < this.trees.length; i++) {
+      const t = this.trees[i];
+      if (t.x > viewW) continue;
+      ctx.beginPath();
+      ctx.arc(mx + t.x * s, my + t.y * s, Math.max(1, 2.2), 0, TAU);
+      ctx.fill();
+    }
+    // 屋子
+    ctx.fillStyle = 'rgba(239,230,210,0.75)';
+    const houses = [[18.5, 27], [34.5, 27], [18.5, 36], [34.5, 36]];
+    for (let i = 0; i < houses.length; i++) {
+      ctx.fillRect(mx + houses[i][0] * ts - 3, my + houses[i][1] * ts - 3, 6, 6);
+    }
+    // 守护石
+    ctx.fillStyle = 'rgba(126,224,255,0.95)';
+    ctx.beginPath();
+    ctx.arc(mx + this.stone.x * s, my + this.stone.y * s, 3, 0, TAU);
+    ctx.fill();
+    // 敌人（不画地图范围外的）
+    ctx.fillStyle = 'rgba(229,82,63,0.95)';
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || e.x > viewW) continue;
+      ctx.beginPath();
+      ctx.arc(mx + e.x * s, my + e.y * s, 2.4, 0, TAU);
+      ctx.fill();
+    }
+    // 当前线索目标（仍在视野内时）
+    if (clue && clue.x != null) {
+      const qx = mx + clue.x * s;
+      const qy = my + clue.y * s;
+      if (clue.x <= viewW) {
+        ctx.fillStyle = 'rgba(8,12,18,0.8)';
+        ctx.beginPath();
+        ctx.arc(qx, qy, 7, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,215,120,0.98)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(qx, qy, 7, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,215,120,0.98)';
+        ctx.beginPath();
+        ctx.arc(qx, qy, 2.4, 0, TAU);
+        ctx.fill();
+        paintText(ctx, clue.label, qx + 10, qy + 3, 'rgba(255,215,120,0.95)', 'rgba(0,0,0,0.65)', 2, '10px ' + FONT_UI, 600);
+      }
+    }
+    // 玩家（走到大祭坛/雾区时贴在地图右缘，地图本身不画那些区域）
+    const mapPx = clamp(player.x, 0, viewW - 6);
+    const mapPy = clamp(player.y, 0, this.h - 4);
+    ctx.save();
+    ctx.translate(mx + mapPx * s, my + mapPy * s);
+    ctx.rotate(player.face + Math.PI / 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(-4.5, 4);
+    ctx.lineTo(4.5, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    paintText(ctx, '▲ 你   ● 妖物   ○ 村子（结界）   ◎ 线索', x + 22, y + h - 13, 'rgba(239,230,210,0.5)', null, 0, '10px ' + FONT_UI, 500);
+    paintText(ctx, '北', mx + mw / 2, my - 6, 'rgba(239,230,210,0.6)', null, 0, '10px ' + FONT_UI, 600, 'center');
+    ctx.restore();
+  }
+
+  drawMinimap(ctx, x, y, r, player, enemies, clue) {
+    ctx.save();
+    circlePath(ctx, x, y, r);
+    ctx.clip();
+    ctx.fillStyle = '#0a1118';
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    const viewW = this.mapViewW || this.w;
+    const scale = (r * 1.8) / Math.max(viewW, this.h);
+    const ox = x - (viewW * scale) / 2;
+    const oy = y - (this.h * scale) / 2;
+    // 旧山林
+    ctx.fillStyle = 'rgba(30,62,48,0.55)';
+    ctx.fillRect(ox, oy, this.oldTw * this.tile * scale, this.h * scale);
+    // 雾竹林
+    const viewTiles = viewW / this.tile;
+    const bambooTiles = Math.max(0, Math.min(viewTiles, CONFIG.bamboo.x1) - CONFIG.bamboo.x0);
+    if (bambooTiles > 0) {
+      ctx.fillStyle = 'rgba(34,88,72,0.55)';
+      ctx.fillRect(ox + CONFIG.bamboo.x0 * this.tile * scale, oy + 2 * 32 * scale, bambooTiles * this.tile * scale, (this.th - 4) * 32 * scale);
+      // 林间小径
+      ctx.strokeStyle = 'rgba(239,230,210,0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ox + CONFIG.bamboo.door.x0 * 32 * scale, oy + 16 * 32 * scale);
+      ctx.lineTo(ox + 58.5 * 32 * scale, oy + 16 * 32 * scale);
+      ctx.lineTo(ox + 58.5 * 32 * scale, oy + 29 * 32 * scale);
+      ctx.lineTo(ox + 63 * 32 * scale, oy + 31 * 32 * scale);
+      ctx.stroke();
+    }
+    // 村子
+    ctx.fillStyle = 'rgba(200,189,166,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(ox + this.vcx * scale, oy + this.vcy * scale, this.vrx * scale, this.vry * scale, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(126,224,255,0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 路
+    ctx.strokeStyle = 'rgba(239,230,210,0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ox + 26 * 32 * scale, oy + 23 * 32 * scale);
+    ctx.lineTo(ox + 26 * 32 * scale, oy + 12 * 32 * scale);
+    ctx.stroke();
+    // 屋子
+    ctx.fillStyle = 'rgba(239,230,210,0.5)';
+    const houses = [[18.5, 27], [34.5, 27], [18.5, 36], [34.5, 36]];
+    for (let i = 0; i < houses.length; i++) {
+      ctx.fillRect(ox + houses[i][0] * 32 * scale - 2, oy + houses[i][1] * 32 * scale - 2, 4, 4);
+    }
+    // 敌人
+    ctx.fillStyle = 'rgba(229,82,63,0.9)';
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || e.x > viewW) continue;
+      ctx.beginPath();
+      ctx.arc(ox + e.x * scale, oy + e.y * scale, 1.6, 0, TAU);
+      ctx.fill();
+    }
+    // 当前线索目标（只在视野内）
+    if (clue && clue.x != null && clue.x <= viewW) {
+      const qx = ox + clue.x * scale;
+      const qy = oy + clue.y * scale;
+      ctx.strokeStyle = 'rgba(255,215,120,0.95)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(qx, qy, 3.5, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,215,120,0.95)';
+      ctx.beginPath();
+      ctx.arc(qx, qy, 1.5, 0, TAU);
+      ctx.fill();
+    }
+    // 玩家（map 外的位置贴右缘）
+    ctx.fillStyle = '#efe6d2';
+    const px = ox + clamp(player.x, 0, viewW - 6) * scale;
+    const py = oy + clamp(player.y, 0, this.h - 4) * scale;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(player.face + Math.PI / 2);
@@ -4177,6 +5071,17 @@ class Player {
         if (score < bestScore) { bestScore = score; best = ang; }
       }
     }
+    const fb = g.foxBoss;
+    if (fb && fb.active && fb.introT <= 0 && !fb.dead) {
+      const dx = fb.x - this.x, dy = fb.y - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= range + fb.radius) {
+        const ang = Math.atan2(dy, dx);
+        const diff = Math.abs(angleDiff(this.face, ang));
+        const score = d + (diff > 1.0 ? 110 : 0) - (diff < 0.5 ? 30 : 0);
+        if (score < bestScore) { bestScore = score; best = ang; }
+      }
+    }
     return best === null ? this.face : best;
   }
 
@@ -4232,6 +5137,25 @@ class Player {
           dmg = Math.max(1, Math.round(dmg));
           const res = boss.hurt(dmg, bang, g, crit) || { died: false, dealt: dmg, reduced: false };
           g.onHit(boss, step, a.idx, bang, res, crit);
+        }
+      }
+    }
+    // Boss（狐面剑客，独立于树妖）
+    const foxBoss = g.foxBoss;
+    if (foxBoss && foxBoss.active && foxBoss.introT <= 0 && !foxBoss.dead && !a.hitSet.has(foxBoss)) {
+      const fdx = foxBoss.x - this.x, fdy = foxBoss.y - this.y;
+      const fd = Math.hypot(fdx, fdy);
+      if (fd <= reach + foxBoss.radius) {
+        const fang = Math.atan2(fdy, fdx);
+        if (fd <= 14 || Math.abs(angleDiff(a.face, fang)) <= halfArc) {
+          a.hitSet.add(foxBoss);
+          let dmg = atk * step.mult;
+          const crit = Math.random() < critChance;
+          if (crit) dmg *= critMul;
+          if (useWind()) dmg *= CONFIG.feel.windMul;
+          dmg = Math.max(1, Math.round(dmg));
+          const res = foxBoss.hurt(dmg, fang, g, crit) || { died: false, dealt: dmg, reduced: false };
+          g.onHit(foxBoss, step, a.idx, fang, res, crit);
         }
       }
     }
@@ -4911,6 +5835,324 @@ class Imp {
   }
 }
 
+/* ---------------- 狐影（雾竹林快妖：绕侧 → 蓄力 → 直线突进 → 收势硬直） ---------------- */
+class FoxShade {
+  constructor(x, y, elite, affix, opts) {
+    opts = opts || {};
+    const C = CONFIG.fox;
+    this.type = 'fox';
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.summonedBy = opts.summonedBy || null;
+    this.weak = !!opts.weak;
+    this.elite = this.summonedBy ? false : !!elite;
+    this.affix = this.elite ? (affix || null) : null;
+    const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1);
+    if (this.weak) this.dmgMul *= (CONFIG.foxBoss.summonDmgMul || 0.6);
+    this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
+    let hp = C.hp;
+    if (this.weak) hp *= (CONFIG.foxBoss.summonHpMul || 0.5);
+    hp *= (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1);
+    this.hp = hp;
+    this.maxHp = hp;
+    this.radius = C.radius * (this.elite ? CONFIG.elite.scale : (this.weak ? 0.85 : 1));
+    this.dead = false;
+    this.spawnT = this.weak ? 0.16 : C.spawnT;
+    this.atkPhase = 'circle';
+    this.warnTotal = C.warnTime;
+    this.atkT = 0;
+    this.atkDir = 0;
+    this.atkHit = false;
+    this.atkCd = rand(0.5, 1.2);
+    this.chainLeft = 0;
+    this.orbitDir = Math.random() < 0.5 ? 1 : -1;
+    this.orbitT = rand(C.orbitChangeMin, C.orbitChangeMax);
+    this.hurtT = 0;
+    this.squash = 0;
+    this.t = rand(0, 9);
+    this.face = rand(0, TAU);
+    this.sortY = y;
+    this.spawnLevel = 1;
+    this.heatTier = 0;
+    this.wreckShown = 0;
+  }
+
+  move(dt, g, nx, ny) {
+    const w = g.world;
+    const rx = this.radius * 0.7, ry = this.radius * 0.5;
+    if (w.inBamboo(nx, this.y)) {
+      if (!w.solidRect(nx - rx, this.y - ry, nx + rx, this.y + ry)) this.x = nx;
+      else this.vx = 0;
+    } else this.vx = 0;
+    if (w.inBamboo(this.x, ny)) {
+      if (!w.solidRect(this.x - rx, ny - ry, this.x + rx, ny + ry)) this.y = ny;
+      else this.vy = 0;
+    } else this.vy = 0;
+  }
+
+  update(dt, g) {
+    const C = CONFIG.fox;
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.sortY = this.y;
+    if (this.spawnT > 0) { this.spawnT -= dt; return; }
+    const p = g.player;
+    if (p.hp <= 0) {
+      this.vx = damp(this.vx, 0, 10, dt);
+      this.vy = damp(this.vy, 0, 10, dt);
+      return;
+    }
+    this.atkCd = Math.max(0, this.atkCd - dt);
+    this.squash = damp(this.squash, 0, 10, dt);
+
+    if (this.atkPhase === 'stagger') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 14, dt);
+      this.vy = damp(this.vy, 0, 14, dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'circle';
+        this.atkCd = Math.max(this.atkCd, 0.25);
+      }
+      return;
+    }
+
+    if (this.atkPhase === 'warn') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 16, dt);
+      this.vy = damp(this.vy, 0, 16, dt);
+      this.squash = damp(this.squash, -0.35, 10, dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'dash';
+        this.atkT = C.dashTime;
+        this.atkHit = false;
+        this.vx = Math.cos(this.atkDir) * C.dashSpeed * this.speedMul;
+        this.vy = Math.sin(this.atkDir) * C.dashSpeed * this.speedMul;
+        this.squash = 0.7;
+        g.sfx('impDash');
+      }
+      return;
+    }
+
+    if (this.atkPhase === 'dash') {
+      this.atkT -= dt;
+      if (!this.atkHit) {
+        const rr = this.radius + p.radius - 2;
+        if (dist2(this.x, this.y, p.x, p.y) < rr * rr) {
+          this.atkHit = true;
+          g.hurtPlayer(C.dashDmg * this.dmgMul, this.x, this.y);
+        }
+      }
+      this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+      if (this.atkT <= 0) {
+        if (this.chainLeft > 0) {
+          this.chainLeft--;
+          this.atkPhase = 'warn';
+          this.warnTotal = C.chainWarn;
+          this.atkT = C.chainWarn;
+          this.atkDir = Math.atan2(p.y - this.y, p.x - this.x);
+          this.face = this.atkDir;
+          this.atkHit = false;
+          this.vx = 0;
+          this.vy = 0;
+          this.squash = 0;
+          g.sfx('impWarn');
+        } else {
+          this.atkPhase = 'recover';
+          this.atkT = C.dashRecover;
+          this.vx = 0;
+          this.vy = 0;
+        }
+      }
+      return;
+    }
+
+    if (this.atkPhase === 'recover') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 12, dt);
+      this.vy = damp(this.vy, 0, 12, dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'circle';
+        this.atkCd = rand(C.cdMin, C.cdMax);
+      }
+      return;
+    }
+
+    // 绕玩家侧移
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d, uy = dy / d;
+    this.face = Math.atan2(dy, dx);
+    this.orbitT -= dt;
+    if (this.orbitT <= 0) {
+      this.orbitDir = Math.random() < 0.5 ? 1 : -1;
+      this.orbitT = rand(C.orbitChangeMin, C.orbitChangeMax);
+    }
+    const tx = -uy * this.orbitDir, ty = ux * this.orbitDir;
+    const radial = d > 210 ? 1 : (d < 100 ? -0.7 : 0.15);
+    const sp = C.circleSpeed * this.speedMul;
+    const wishX = tx * sp + ux * radial * sp * 0.55;
+    const wishY = ty * sp + uy * radial * sp * 0.55;
+    this.vx = damp(this.vx, wishX, 6, dt);
+    this.vy = damp(this.vy, wishY, 6, dt);
+    if (this.atkCd <= 0 && d <= C.dashRange) {
+      this.atkPhase = 'warn';
+      this.warnTotal = C.warnTime;
+      this.atkT = C.warnTime;
+      this.atkDir = this.face;
+      this.atkHit = false;
+      this.chainLeft = 0;
+      if (Math.random() < C.chainChance) this.chainLeft = 1 + Math.floor(Math.random() * C.chainMax);
+      this.vx = 0;
+      this.vy = 0;
+      this.squash = 0;
+      g.sfx('impWarn');
+      return;
+    }
+    this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+  }
+
+  hurt(dmg, angle, g) {
+    if (this.dead || this.spawnT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.12;
+    this.hitDir = angle;
+    if (this.hp <= 0) {
+      this.dead = true;
+      g.onEnemyKilled(this, angle);
+      return { died: true, dealt: dmg, reduced: false };
+    }
+    if (this.atkPhase === 'warn') {
+      this.atkPhase = 'stagger';
+      this.atkT = 0.45;
+      this.warnTotal = 0.45;
+      this.vx = 0;
+      this.vy = 0;
+      this.chainLeft = 0;
+      if (g.spawnSparks) g.spawnSparks(this.x, this.y - 8, 4, '#ffd0a0');
+    }
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  draw(ctx, g) {
+    const C = CONFIG.fox;
+    const t = g.worldT;
+    const x = this.x, y = this.y;
+    const s = this.radius / 12;
+    const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / 0.32, 0.1, 1) : 1;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const bob = Math.sin(t * 4.5 + this.t) * 1.1;
+    ctx.save();
+    ctx.globalAlpha = spawn * (this.weak ? 0.78 : 1);
+    // 蓄力提示：地面干笔直线 + 红眼
+    if (this.atkPhase === 'warn') {
+      const k = clamp(1 - this.atkT / Math.max(0.01, this.warnTotal), 0, 1);
+      const len = C.dashSpeed * C.dashTime * this.speedMul;
+      ctx.strokeStyle = 'rgba(255,118,92,' + (0.22 + 0.5 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(this.atkDir) * len, y + Math.sin(this.atkDir) * len);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(5,8,12,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(this.atkDir) * len, y + Math.sin(this.atkDir) * len);
+      ctx.stroke();
+    }
+    if (this.elite) {
+      ctx.strokeStyle = 'rgba(255,170,90,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, 20 * s, 8 * s, 0, 0, TAU);
+      ctx.stroke();
+    }
+    // 突进时拖出墨线残影（lowFx 下只留一道细线）
+    if (this.atkPhase === 'dash') {
+      const back = 18 * s;
+      const tail = 74 * s;
+      const cs = Math.cos(this.face), sn = Math.sin(this.face);
+      ctx.strokeStyle = 'rgba(8,14,18,0.52)';
+      ctx.lineWidth = 6 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - cs * back, y - 4 - sn * back);
+      ctx.lineTo(x - cs * tail, y - 4 - sn * tail);
+      ctx.stroke();
+      if (!g.lowFx) {
+        for (let k = 1; k <= 3; k++) {
+          const d = back + (tail - back) * (k / 4);
+          ctx.fillStyle = 'rgba(8,14,18,' + (0.20 - k * 0.04).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.ellipse(x - cs * d, y - 4 - sn * d, (15 - k * 2) * s, 6 * s, this.face, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+    drawShadow(ctx, x, y + 2, 15 * s, 5 * s, 0.3);
+    ctx.save();
+    ctx.translate(x, y - 4 + bob);
+    ctx.rotate(this.face);
+    // 拖墨尾巴
+    ctx.strokeStyle = 'rgba(8,14,18,0.55)';
+    ctx.lineWidth = 5.5 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-8 * s, -2 * s);
+    ctx.quadraticCurveTo(-20 * s, (-8 + Math.sin(t * 3 + this.t) * 3) * s, -29 * s, 2 * s);
+    ctx.stroke();
+    // 身体 + 头 + 耳朵
+    ctx.fillStyle = this.weak ? 'rgba(24,36,40,0.8)' : (this.elite ? '#2a1820' : '#121c22');
+    ctx.beginPath();
+    ctx.ellipse(-1 * s, -6 * s, 15 * s, 8 * s, 0, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(10 * s, -9 * s);
+    ctx.lineTo(24 * s, -5 * s);
+    ctx.lineTo(11 * s, -1 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6 * s, -12 * s);
+    ctx.lineTo(9 * s, -23 * s);
+    ctx.lineTo(13 * s, -13 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(11 * s, -12 * s);
+    ctx.lineTo(15 * s, -22 * s);
+    ctx.lineTo(17 * s, -11 * s);
+    ctx.closePath();
+    ctx.fill();
+    // 眼睛（蓄力时赤红）
+    ctx.fillStyle = this.atkPhase === 'warn' ? '#ff5a45' : (this.weak ? '#b7d2ce' : '#7fe0d0');
+    ctx.beginPath();
+    ctx.arc(16 * s, -6 * s, 1.8 * s, 0, TAU);
+    ctx.fill();
+    // 身体上的墨纹
+    ctx.strokeStyle = 'rgba(220,230,220,0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-6 * s, -10 * s);
+    ctx.lineTo(2 * s, -3 * s);
+    ctx.stroke();
+    ctx.restore();
+    // 精英血条
+    if (this.elite) {
+      const bw = 30 * s;
+      const bx = x - bw / 2, by = y - 30 * s;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(bx, by, bw * hpFrac, 3);
+    }
+    ctx.restore();
+  }
+}
+
 /* ---------------- 符灵（远程） ---------------- */
 class Wisp {
   constructor(x, y, elite, affix) {
@@ -5153,14 +6395,15 @@ class Wisp {
 class Bolt {
   constructor(x, y, angle, dmg, style) {
     this.style = style || 'paper';
-    const spd = this.style === 'seed' ? CONFIG.boss.seedSpeed : CONFIG.wisp.boltSpeed;
+    const spd = this.style === 'seed' ? CONFIG.boss.seedSpeed :
+      (this.style === 'foxfire' ? 170 : CONFIG.wisp.boltSpeed);
     this.x = x;
     this.y = y;
     this.vx = Math.cos(angle) * spd;
     this.vy = Math.sin(angle) * spd;
-    this.r = this.style === 'seed' ? 6 : CONFIG.wisp.boltRadius;
+    this.r = this.style === 'seed' ? 6 : (this.style === 'foxfire' ? 6 : CONFIG.wisp.boltRadius);
     this.dmg = dmg;
-    this.life = this.style === 'seed' ? 4 : CONFIG.wisp.boltLife;
+    this.life = this.style === 'seed' ? 4 : (this.style === 'foxfire' ? 3.2 : CONFIG.wisp.boltLife);
     this.dead = false;
     this.t = 0;
   }
@@ -5221,6 +6464,30 @@ class Bolt {
       ctx.beginPath();
       ctx.ellipse(-1, 0, 3.2, 2.2, 0, 0, TAU);
       ctx.fill();
+      ctx.restore();
+      return;
+    }
+    if (this.style === 'foxfire') {
+      const ang = Math.atan2(this.vy, this.vx);
+      ctx.fillStyle = 'rgba(255,110,70,' + (0.28 * pulse).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(245,100,70,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-13, 0, 15, 4, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ffd08a';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7, 5.5, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ff6a4a';
+      ctx.beginPath();
+      ctx.ellipse(1, 0, 4, 3.2, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
       ctx.restore();
       return;
     }
@@ -5536,7 +6803,7 @@ class Golem {
 class Drop {
   constructor(type, x, y, data) {
     data = data || {};
-    this.type = type; // 'gold' | 'potion' | 'equip'
+    this.type = type; // 'gold' | 'potion' | 'equip' | 'foxToken'
     this.x = x;
     this.y = y;
     this.sortY = y;
@@ -5566,6 +6833,9 @@ class Drop {
     else if (this.type === 'potion') {
       col = '#e5523f';
       label = (typeof POTIONS !== 'undefined' && POTIONS[this.potion]) ? POTIONS[this.potion].name : '药';
+    } else if (this.type === 'foxToken') {
+      col = '#ffd76a';
+      label = '狐面令';
     } else if (this.item) {
       rarity = clamp(this.item.rarity | 0, 0, 4);
       col = RARITY[rarity].color;
@@ -5655,6 +6925,8 @@ class Drop {
         ctx.fillStyle = '#efe6d2';
         ctx.fillRect(-1.5, -5, 3, 3);
       }
+    } else if (this.type === 'foxToken') {
+      drawFoxTokenIcon(ctx, 0, 0, 32 + Math.sin(t * 2.4 + this.bob) * 1.5);
     } else if (this.item) {
       const sc = 0.72 + 0.28 * spawnK;
       ctx.scale(sc, sc);
@@ -6255,6 +7527,631 @@ class TreeBoss {
   }
 }
 
+/* ---------------- 狐面剑客（雾竹林隐藏 Boss；程序绘制，独立于 TreeBoss） ---------------- */
+function drawFoxBossBody(ctx, x, y, face, hurtT, t, enraged) {
+  const flip = Math.cos(face) < 0 ? -1 : 1;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(flip * 0.88, 0.88);
+  drawShadow(ctx, 0, 4, 27, 9, 0.38);
+  // 靴 / 裤
+  ctx.fillStyle = '#14202a';
+  roundRect(ctx, -17, -24, 13, 26, 5);
+  ctx.fill();
+  roundRect(ctx, 4, -24, 13, 26, 5);
+  ctx.fill();
+  // 长袍下摆
+  ctx.fillStyle = '#e9e4d3';
+  ctx.beginPath();
+  ctx.moveTo(-28, -22);
+  ctx.quadraticCurveTo(-34, -50, -20, -61);
+  ctx.lineTo(20, -61);
+  ctx.quadraticCurveTo(34, -50, 28, -22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20,30,32,0.8)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // 青白外袍
+  ctx.fillStyle = '#cbdad0';
+  ctx.beginPath();
+  ctx.moveTo(-25, -30);
+  ctx.lineTo(-18, -65);
+  ctx.lineTo(18, -65);
+  ctx.lineTo(25, -30);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(30,50,48,0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 红腰带
+  ctx.fillStyle = '#b43c2d';
+  roundRect(ctx, -24, -43, 48, 7, 3);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,190,150,0.35)';
+  ctx.fillRect(-22, -41, 44, 1.5);
+  // 袖子
+  ctx.fillStyle = '#dbe5d9';
+  ctx.beginPath();
+  ctx.ellipse(-29, -54, 9, 20, 0.25, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20,30,32,0.6)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(29, -54, 9, 20, -0.25, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  // 兜帽
+  ctx.fillStyle = '#37524b';
+  ctx.beginPath();
+  ctx.ellipse(0, -81, 22, 20, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8,14,16,0.8)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // 狐耳
+  ctx.fillStyle = '#f1ecdf';
+  ctx.beginPath();
+  ctx.moveTo(-17, -91); ctx.lineTo(-24, -111); ctx.lineTo(-7, -98);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,30,32,0.75)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(17, -91); ctx.lineTo(24, -111); ctx.lineTo(7, -98);
+  ctx.closePath(); ctx.fill();
+  ctx.stroke();
+  // 白狐面具
+  ctx.fillStyle = '#f6f1e5';
+  ctx.beginPath();
+  ctx.ellipse(0, -82, 16, 15, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20,30,32,0.85)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  // 面具红纹
+  ctx.strokeStyle = '#c8372d';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-13, -85); ctx.lineTo(-5, -82);
+  ctx.moveTo(13, -85); ctx.lineTo(5, -82);
+  ctx.stroke();
+  // 眼
+  ctx.fillStyle = enraged ? '#ff543e' : '#6b1a18';
+  ctx.beginPath(); ctx.arc(-7, -82, 2.4, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(7, -82, 2.4, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#23191a';
+  ctx.beginPath(); ctx.arc(0, -76, 1.6, 0, TAU); ctx.fill();
+  // 长刀
+  ctx.strokeStyle = '#d7e1e0';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(24, -44);
+  ctx.lineTo(50, -80);
+  ctx.stroke();
+  ctx.strokeStyle = '#7c8b8c';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(24, -44);
+  ctx.lineTo(50, -80);
+  ctx.stroke();
+  ctx.strokeStyle = '#c9a441';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(21, -41);
+  ctx.lineTo(27, -48);
+  ctx.stroke();
+  // 红刀穗
+  ctx.strokeStyle = '#c8372d';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(22, -42);
+  ctx.quadraticCurveTo(30, -34, 27, -27);
+  ctx.stroke();
+  if (enraged) {
+    ctx.fillStyle = 'rgba(245,70,50,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(0, -58, 38, 56, 0, 0, TAU);
+    ctx.fill();
+  }
+  if (hurtT > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.35, hurtT * 2.2).toFixed(2) + ')';
+    roundRect(ctx, -28, -100, 56, 100, 16);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+class FoxBoss {
+  constructor(x, y, level) {
+    const C = CONFIG.foxBoss, TB = CONFIG.boss;
+    this.type = 'boss';
+    this.kind = 'foxBoss';
+    this.name = C.name;
+    this.x = x;
+    this.y = y;
+    this.radius = C.radius;
+    this.level = Math.max(1, level || 1);
+    // 与 TreeBoss 完全同口径：先取整基础血，再乘总倍率
+    const baseHp = Math.round(TB.hp * (1 + TB.hpPerLevel * (this.level - 1)));
+    const treeTotal = Math.round(baseHp * (TB.hpTotalMul || 2));
+    this.barMax = treeTotal;
+    this.bar = 1;
+    this.bars = 2;
+    this.maxHp = this.barMax;
+    this.hp = this.barMax;
+    this.totalMaxHp = this.barMax * 2;
+    this.phaseMaxHp = [this.barMax, this.barMax];
+    this.stage = 'test';
+    this.dmgMul = 1 + (C.dmgPerLevel || 0) * (this.level - 1);
+    this.dead = false;
+    this.active = true;
+    this.returning = false;
+    this.introT = C.introT;
+    this.state = 'idle';
+    this.stateT = 0;
+    this.attackKind = null;
+    this.windupTotal = 1;
+    this.aim = 0;
+    this.face = 0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.dashHit = false;
+    this.ghostT = 0;
+    this.actT = 0;
+    this.actCd = 0.5;
+    this.summonCd = 0;
+    this.hitMask = 0;
+    this.chainLeft = 0;
+    this.homeX = C.x;
+    this.homeY = C.y;
+    this.hurtT = 0;
+    this.t = rand(0, 9);
+    this.ghosts = [];
+    this.sortY = y;
+    this.spawnLevel = this.level;
+  }
+
+  stageLabel() {
+    if (this.bar === 1) return '试剑';
+    return this.stage === 'crimson' ? '绯月' : '狐步';
+  }
+
+  countAdds(g) {
+    let n = 0;
+    for (let i = 0; i < g.enemies.length; i++) {
+      const e = g.enemies[i];
+      if (!e.dead && e.summonedBy === 'foxBoss') n++;
+    }
+    return n;
+  }
+
+  moveBoss(g, nx, ny) {
+    const w = g.world;
+    const rx = this.radius * 0.7, ry = this.radius * 0.45;
+    if (w.inBamboo(nx, this.y) && !w.solidRect(nx - rx, this.y - ry, nx + rx, this.y + ry)) this.x = nx;
+    if (w.inBamboo(this.x, ny) && !w.solidRect(this.x - rx, ny - ry, this.x + rx, ny + ry)) this.y = ny;
+  }
+
+  addGhost() {
+    if (this.ghosts.length > 10) this.ghosts.shift();
+    this.ghosts.push({ x: this.x, y: this.y, face: this.face, life: 0.28, max: 0.28 });
+  }
+
+  updateGhosts(dt) {
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      const gh = this.ghosts[i];
+      gh.life -= dt;
+      if (gh.life <= 0) this.ghosts.splice(i, 1);
+    }
+  }
+
+  beginReturn(g) {
+    if (this.returning || this.dead) return;
+    this.returning = true;
+    this.state = 'idle';
+    this.attackKind = null;
+    this.stateT = 0;
+    this.chainLeft = 0;
+    this.hitMask = 0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    if (g && g.onFoxBossLeash) g.onFoxBossLeash(this);
+  }
+
+  reengage(g) {
+    this.returning = false;
+    this.state = 'idle';
+    this.attackKind = null;
+    this.stateT = 0;
+    this.actCd = 0.5;
+    this.summonCd = 0;
+    this.introT = 0;
+    if (g && g.onFoxBossReengage) g.onFoxBossReengage(this);
+  }
+
+  advanceBar(g) {
+    if (this.bar >= 2) return false;
+    this.bar = 2;
+    this.maxHp = this.barMax;
+    this.hp = this.barMax;
+    this.stage = 'foxstep';
+    this.state = 'transition';
+    this.stateT = 0.6;
+    this.attackKind = null;
+    this.chainLeft = 0;
+    this.hitMask = 0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.summonCd = 0;
+    if (g && g.onFoxBossBar2) g.onFoxBossBar2(this);
+    return true;
+  }
+
+  setCrimson(g) {
+    if (this.stage === 'crimson') return;
+    this.stage = 'crimson';
+    if (g && g.onFoxBossCrimson) g.onFoxBossCrimson(this);
+  }
+
+  hurt(dmg, angle, g) {
+    if (this.dead || this.introT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.12;
+    if (this.hp <= 0) {
+      if (this.bar < 2) {
+        this.advanceBar(g);
+        return { died: false, dealt: dmg, reduced: false };
+      }
+      this.hp = 0;
+      this.dead = true;
+      if (g && g.onFoxBossKilled) g.onFoxBossKilled(this);
+      return { died: true, dealt: dmg, reduced: false };
+    }
+    if (this.bar === 2 && this.stage === 'foxstep' && this.hp <= this.maxHp * 0.5) this.setCrimson(g);
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  _beginWindup(g, kind, windup, aim) {
+    const C = CONFIG.foxBoss;
+    this.attackKind = kind;
+    this.state = 'windup';
+    this.stateT = windup;
+    this.windupTotal = windup;
+    this.aim = aim;
+    this.face = aim;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.hitMask = 0;
+    this.chainLeft = kind === 'tripleDash' ? Math.max(0, C.tripleCount - 1) : 0;
+    if (g && g.sfx) g.sfx(kind === 'summon' || kind === 'crimsonSlash' ? 'golemWind' : 'impWarn');
+  }
+
+  beginDashSlash(g, aim) { this._beginWindup(g, 'dashSlash', CONFIG.foxBoss.dashWindup, aim); }
+  beginDoubleSlash(g, aim) { this._beginWindup(g, 'doubleSlash', CONFIG.foxBoss.doubleWindup, aim); }
+  beginTripleDash(g, aim) { this._beginWindup(g, 'tripleDash', CONFIG.foxBoss.tripleWindup, aim); }
+  beginFoxFire(g, aim) { this._beginWindup(g, 'foxFire', CONFIG.foxBoss.foxFireWindup, aim); }
+  beginCrimsonSlash(g, aim) { this._beginWindup(g, 'crimsonSlash', CONFIG.foxBoss.crimsonWindup, aim); }
+  beginSummon(g) { this._beginWindup(g, 'summon', CONFIG.foxBoss.summonWindup, this.face); }
+
+  enterRecover(t) {
+    this.state = 'recover';
+    this.stateT = t;
+    this.windupTotal = t;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.chainLeft = 0;
+    this.hitMask = 0;
+  }
+
+  chooseAttack(g, d) {
+    const C = CONFIG.foxBoss;
+    const p = g.player;
+    const aim = Math.atan2(p.y - this.y, p.x - this.x);
+    const r = Math.random();
+    if (this.stage === 'test') {
+      if (d < 96) this.beginDoubleSlash(g, aim);
+      else this.beginDashSlash(g, aim);
+    } else if (this.stage === 'foxstep') {
+      if (d < 110 && r < 0.5) this.beginDoubleSlash(g, aim);
+      else if (r < 0.55) this.beginTripleDash(g, aim);
+      else if (d < 120 && r < 0.75) this.beginDoubleSlash(g, aim);
+      else this.beginDashSlash(g, aim);
+    } else {
+      if (d < 150 && r < 0.35) this.beginCrimsonSlash(g, aim);
+      else if (r < 0.6) this.beginFoxFire(g, aim);
+      else if (r < 0.8) this.beginTripleDash(g, aim);
+      else this.beginDashSlash(g, aim);
+    }
+  }
+
+  applyConeHit(g, aim, reach, arc, dmg) {
+    const p = g.player;
+    if (!p || p.hp <= 0) return false;
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy);
+    if (d > reach + p.radius) return false;
+    let da = Math.atan2(dy, dx) - aim;
+    while (da > Math.PI) da -= TAU;
+    while (da < -Math.PI) da += TAU;
+    if (Math.abs(da) > arc / 2) return false;
+    g.hurtPlayer(Math.max(1, Math.round(dmg)), this.x, this.y);
+    return true;
+  }
+
+  executeAttack(g) {
+    const C = CONFIG.foxBoss;
+    const p = g.player;
+    if (this.attackKind === 'summon') {
+      if (g.spawnFoxBossMinions) g.spawnFoxBossMinions(this);
+      this.summonCd = C.summonCd;
+      this.enterRecover(C.summonRecover);
+      return;
+    }
+    if (this.attackKind === 'doubleSlash') {
+      this.state = 'combo';
+      this.actT = 0;
+      this.hitMask = 1;
+      this.applyConeHit(g, this.aim, C.doubleReach, C.doubleArc, C.doubleDmg1 * this.dmgMul);
+      g.sfx('impDash');
+      return;
+    }
+    if (this.attackKind === 'foxFire') {
+      for (let i = 0; i < C.foxFireCount; i++) {
+        const a = this.aim + (i - (C.foxFireCount - 1) / 2) * C.foxFireSpread;
+        g.spawnBolt(this.x, this.y - 20, a, C.foxFireDmg * this.dmgMul, 'foxfire');
+      }
+      g.sfx('golemWind');
+      this.enterRecover(C.foxFireRecover);
+      return;
+    }
+    if (this.attackKind === 'crimsonSlash') {
+      if (this.applyConeHit(g, this.aim, C.crimsonReach, C.crimsonArc, C.crimsonDmg * this.dmgMul)) {
+        g.spawnImpact(this.x + Math.cos(this.aim) * 80, this.y - 20 + Math.sin(this.aim) * 80, 0, 90, '#ff8a6a');
+      }
+      g.shake(10, 0.25);
+      g.sfx('golemSlam');
+      this.enterRecover(C.crimsonRecover);
+      return;
+    }
+    if (this.attackKind === 'dashSlash' || this.attackKind === 'tripleDash') {
+      const triple = this.attackKind === 'tripleDash';
+      const time = triple ? C.tripleDashTime : C.dashTime;
+      const distance = triple ? C.tripleDashDist : C.dashDist;
+      this.state = 'dash';
+      this.stateT = time;
+      this.windupTotal = time;
+      this.dashVx = Math.cos(this.aim) * distance / time;
+      this.dashVy = Math.sin(this.aim) * distance / time;
+      this.dashHit = false;
+      this.ghostT = 0;
+      this.face = this.aim;
+      g.sfx('impDash');
+      return;
+    }
+    this.enterRecover(0.8);
+  }
+
+  update(dt, g) {
+    const C = CONFIG.foxBoss;
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.updateGhosts(dt);
+    this.sortY = this.y + 4;
+    if (this.dead) return;
+    if (this.introT > 0) { this.introT = Math.max(0, this.introT - dt); return; }
+    const p = g.player;
+
+    if (this.returning) {
+      if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp / C.healTime * dt);
+      const dx = this.homeX - this.x, dy = this.homeY - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 4) {
+        const step = Math.min(d, C.returnSpeed * dt);
+        this.moveBoss(g, this.x + dx / d * step, this.y + dy / d * step);
+        this.face = Math.atan2(dy, dx);
+      } else {
+        this.x = this.homeX;
+        this.y = this.homeY;
+        if (p.hp > 0 && g.world.inBamboo(p.x, p.y) &&
+            dist(p.x, p.y, this.homeX, this.homeY) <= CONFIG.bamboo.platformTriggerR) {
+          this.reengage(g);
+        }
+      }
+      return;
+    }
+
+    if (p.hp <= 0 || !g.world.inBamboo(p.x, p.y) || dist(p.x, p.y, this.x, this.y) > C.leashDist) {
+      this.beginReturn(g);
+      return;
+    }
+    this.actCd = Math.max(0, this.actCd - dt);
+    this.summonCd = Math.max(0, this.summonCd - dt);
+
+    if (this.state === 'transition') {
+      this.stateT -= dt;
+      this.dashVx = 0;
+      this.dashVy = 0;
+      if (this.stateT <= 0) { this.state = 'idle'; this.actCd = 0.35; }
+      return;
+    }
+    if (this.state === 'windup') {
+      this.stateT -= dt;
+      this.dashVx = 0;
+      this.dashVy = 0;
+      if (this.stateT <= 0) this.executeAttack(g);
+      return;
+    }
+    if (this.state === 'dash') {
+      this.stateT -= dt;
+      this.ghostT -= dt;
+      if (this.ghostT <= 0) {
+        if (!g.lowFx) this.addGhost();
+        this.ghostT = 0.045;
+      }
+      this.moveBoss(g, this.x + this.dashVx * dt, this.y + this.dashVy * dt);
+      if (!this.dashHit) {
+        const rr = this.radius + p.radius - 2;
+        if (dist2(this.x, this.y, p.x, p.y) < rr * rr) {
+          this.dashHit = true;
+          const dmg = (this.attackKind === 'tripleDash' ? C.tripleDmg : C.dashDmg) * this.dmgMul;
+          g.hurtPlayer(Math.max(1, Math.round(dmg)), this.x, this.y);
+        }
+      }
+      if (this.stateT <= 0) {
+        if (this.attackKind === 'tripleDash' && this.chainLeft > 0) {
+          this.chainLeft--;
+          this.state = 'windup';
+          this.stateT = C.tripleChainWarn;
+          this.windupTotal = C.tripleChainWarn;
+          this.aim = Math.atan2(p.y - this.y, p.x - this.x);
+          this.face = this.aim;
+          this.dashVx = 0;
+          this.dashVy = 0;
+          g.sfx('impWarn');
+        } else {
+          this.enterRecover(this.attackKind === 'tripleDash' ? C.tripleRecover : C.dashRecover);
+        }
+      }
+      return;
+    }
+    if (this.state === 'combo') {
+      this.actT += dt;
+      if (!(this.hitMask & 2) && this.actT >= C.doubleGap) {
+        this.hitMask |= 2;
+        this.applyConeHit(g, this.aim, C.doubleReach, C.doubleArc, C.doubleDmg2 * this.dmgMul);
+      }
+      if (this.actT >= C.doubleGap + 0.18) this.enterRecover(C.doubleRecover);
+      return;
+    }
+    if (this.state === 'recover') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) {
+        this.state = 'idle';
+        this.attackKind = null;
+        this.actCd = rand(C.actCdMin, C.actCdMax);
+      }
+      return;
+    }
+    // idle：追着玩家走；召唤/出招
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    this.face = Math.atan2(dy, dx);
+    if (d > 88) {
+      this.moveBoss(g, this.x + dx / d * C.moveSpeed * dt, this.y + dy / d * C.moveSpeed * dt);
+    }
+    if (this.stage === 'foxstep' && this.summonCd <= 0 && this.countAdds(g) < C.summonCount) {
+      this.beginSummon(g);
+      return;
+    }
+    if (this.actCd <= 0) this.chooseAttack(g, d);
+  }
+
+  drawTelegraph(ctx, g) {
+    const C = CONFIG.foxBoss;
+    const aiming = this.state === 'windup';
+    const comboing = this.state === 'combo';
+    if (!aiming && !comboing) return;
+    const k = aiming ? clamp(1 - this.stateT / Math.max(0.01, this.windupTotal), 0, 1) : 1;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    if (aiming && this.attackKind === 'summon') {
+      ctx.strokeStyle = 'rgba(255,150,110,' + (0.25 + 0.35 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 80 + 12 * k, 0, TAU);
+      ctx.stroke();
+    } else if (aiming && (this.attackKind === 'dashSlash' || this.attackKind === 'tripleDash')) {
+      const distance = this.attackKind === 'tripleDash' ? C.tripleDashDist : C.dashDist;
+      ctx.strokeStyle = 'rgba(255,100,75,' + (0.18 + 0.45 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(this.aim) * distance, Math.sin(this.aim) * distance);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(Math.cos(this.aim) * distance, Math.sin(this.aim) * distance, 9, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,110,80,' + (0.12 + 0.25 * k).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, distance, this.aim - 0.18, this.aim + 0.18);
+      ctx.closePath();
+      ctx.fill();
+    } else if (aiming && this.attackKind === 'doubleSlash') {
+      ctx.fillStyle = 'rgba(255,100,70,' + (0.08 + 0.10 * k).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, C.doubleReach, this.aim - C.doubleArc / 2, this.aim + C.doubleArc / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,130,90,' + (0.3 + 0.35 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, C.doubleReach, this.aim - C.doubleArc / 2, this.aim + C.doubleArc / 2);
+      ctx.stroke();
+    } else if (aiming && this.attackKind === 'foxFire') {
+      for (let i = 0; i < C.foxFireCount; i++) {
+        const a = this.aim + (i - (C.foxFireCount - 1) / 2) * C.foxFireSpread;
+        ctx.strokeStyle = 'rgba(255,130,80,' + (0.25 + 0.3 * k).toFixed(2) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 70, Math.sin(a) * 70);
+        ctx.lineTo(Math.cos(a) * 150, Math.sin(a) * 150);
+        ctx.stroke();
+      }
+    } else if (aiming && this.attackKind === 'crimsonSlash') {
+      ctx.fillStyle = 'rgba(255,70,50,' + (0.10 + 0.17 * k).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, C.crimsonReach, this.aim - C.crimsonArc / 2, this.aim + C.crimsonArc / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,120,80,' + (0.35 + 0.4 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, C.crimsonReach, this.aim - C.crimsonArc / 2, this.aim + C.crimsonArc / 2);
+      ctx.stroke();
+    }
+    if (comboing) {
+      ctx.strokeStyle = 'rgba(255,130,90,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, C.doubleReach, this.aim - C.doubleArc / 2, this.aim + C.doubleArc / 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  draw(ctx, g) {
+    const t = g.worldT;
+    const enraged = this.stage === 'crimson';
+    for (let i = 0; i < this.ghosts.length; i++) {
+      const gh = this.ghosts[i];
+      const a = clamp(gh.life / gh.max, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.2 * a;
+      drawFoxBossBody(ctx, gh.x, gh.y, gh.face, 0, t, enraged);
+      ctx.restore();
+    }
+    this.drawTelegraph(ctx, g);
+    ctx.save();
+    if (this.introT > 0) ctx.globalAlpha = clamp(1 - this.introT / Math.max(0.01, CONFIG.foxBoss.introT), 0.15, 1);
+    drawFoxBossBody(ctx, this.x, this.y, this.face, this.hurtT, t, enraged);
+    ctx.restore();
+    // 只给 Boss 本体加一条细小的受击指示（大血条在 HUD）
+    if (this.state === 'recover' && this.stateT > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,230,170,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 4, 34, 13, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
 </script>
 <script>
 /* ==== js/game/game.js ==== */
@@ -6321,7 +8218,7 @@ const Game = {
   domStart: false,
   startSig: '',
   inApp: false,
-  version: '2.17',
+    version: '2.18',
   primaryAction: '',
   startError: '',
   frames: 0,
@@ -6365,6 +8262,8 @@ const Game = {
   gear: { weapon: null, armor: null, trinket: null },
   deathInfo: null,
   boss: null,
+  foxBoss: null,
+  bambooRespawns: [],
   afterimages: [],
   impacts: [],
   inkSplats: [],
@@ -7131,6 +9030,8 @@ const Game = {
     this.trialSpawnT = 0;
     this.trialWinT = 0;
     this.boss = null;
+    this.foxBoss = null;
+    this.bambooRespawns = [];
     this.pendingStory = null;
     this.bossArenaToastT = 0;
     this.combo = 0;
@@ -7389,9 +9290,14 @@ const Game = {
     this.updateEnemies(dt);
     this.updateBolts(dt);
     this.updateRespawns(dt);
+    this.updateBambooRespawns(dt);
     if (this.boss) {
       this.boss.update(dt, this);
       this.resolveBossCollision();
+    }
+    if (this.foxBoss) {
+      this.foxBoss.update(dt, this);
+      if (this.foxBoss) this.resolveFoxBossCollision();
     }
     this.updateDrops(dt);
     this.updateLootFly(dt);
@@ -7411,6 +9317,7 @@ const Game = {
     this.checkDeath();
     this.updateTrial(dt);
     this.autosaveTick(dt);
+    this.updateFoxQuest();
     this.updateInteractTarget();
     if (Input.isPressed('KeyE') || Input.isPressed('KeyF')) this.doInteract();
     Input.endFrame();
@@ -7739,9 +9646,9 @@ const Game = {
       e.hitKick = (crit ? 1.6 : 1) * (res.reduced ? 0.3 : 1) * (e.type === 'golem' ? 0.55 : 1);
     }
     // 击退：纸人 / 符灵轻，石傀很重；暴击 / 第三击更远；死亡的不再推
-    if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem')) {
+    if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem' || e.type === 'fox')) {
       const K = F.knock;
-      const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : K.imp);
+      const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : (e.type === 'fox' ? K.fox : K.imp));
       let power = base * (heavy ? K.heavyMul : 1) * (crit ? K.critMul : 1) * (e.elite ? K.eliteMul : 1);
       if (res.reduced) power *= K.blockMul;
       e.kbVx = Math.cos(ang) * power;
@@ -7759,6 +9666,8 @@ const Game = {
           this.sfx('tear');
         } else if (e.type === 'golem') {
           this.spawnSparks(e.x, e.y - 12, 8, '#b9c4cc');
+        } else if (e.type === 'fox') {
+          this.spawnSparks(e.x, e.y - 8, 5 + stage * 2, '#ffc27a');
         }
       }
     }
@@ -7799,6 +9708,12 @@ const Game = {
 
   onEnemyKilled: function (e, ang) {
     if (e.trial) { this.onTrialKilled(e, ang); return; }
+    // 狐面剑客召唤的弱狐影：不计击杀/统计/凶潮/任务，不给掉落，也不补刷
+    if (e.summonedBy === 'foxBoss') {
+      this.spawnInkBurst(e.x, e.y, 5, false);
+      this.sfx('kill');
+      return;
+    }
     this.kills++;
     this.saveData.stats.kills = (this.saveData.stats.kills || 0) + 1;
     this.onWarmupKill();
@@ -7816,6 +9731,9 @@ const Game = {
     } else if (e.type === 'wisp') {
       this.spawnSparks(e.x, e.y - 10, 12, '#e5c07a');
       this.spawnInkBurst(e.x, e.y, 5, false);
+    } else if (e.type === 'fox') {
+      this.spawnSparks(e.x, e.y - 10, e.elite ? 12 : 6, '#ffc27a');
+      this.spawnInkBurst(e.x, e.y, 8, false);
     } else {
       this.spawnPaperBurst(e.x, e.y - 4, 14);
       this.spawnInkBurst(e.x, e.y, 6, false);
@@ -7844,13 +9762,16 @@ const Game = {
     }
     const tierNow = e.heatTier || 0;
     const respawnT = Math.max(CONFIG.spawn.respawnMin, CONFIG.spawn.respawn - CONFIG.spawn.respawnPerTier * tierNow);
-    this.respawns.push({ t: respawnT });
+    if (e.type === 'fox') this.bambooRespawns.push({ t: CONFIG.spawn.respawn });
+    else this.respawns.push({ t: respawnT });
     this.sfx(big ? 'killBig' : 'kill');
     this.vibrate(big ? [22, 40, 28] : [10, 28, 14]);
     if (this.stats && this.stats.killHeal > 0 && this.player.hp > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.stats.killHeal);
     }
-    const loot = Items.rollLoot(e.type, !!e.elite, { heatTier: tierNow, level: e.spawnLevel || 1 });
+    const loot = e.type === 'fox'
+      ? Items.rollLoot('fox', !!e.elite, { heatTier: 0, level: e.spawnLevel || 1 })
+      : Items.rollLoot(e.type, !!e.elite, { heatTier: tierNow, level: e.spawnLevel || 1 });
     if (loot.exp > 0) this.addExp(loot.exp);
     if (loot.gold > 0) this.spawnDrop('gold', e.x, e.y, { gold: loot.gold });
     if (loot.potion) this.spawnDrop('potion', e.x, e.y, { potion: loot.potion });
@@ -7972,6 +9893,12 @@ const Game = {
       this.enemies = [];
       this.respawns = [];
       this.refillForest();
+    }
+    if (this.foxBoss) {
+      // 狐面剑客不随玩家死亡被删除：脱战回剑台、保留当前阶段和血条，之后再回来会继续
+      this.foxBoss.beginReturn(this);
+      this.clearFoxBossAdds();
+      this.clearFoxBossBolts();
     }
     const pd = this.pd;
     const beforeLevel = pd.level;
@@ -8101,6 +10028,12 @@ const Game = {
   },
 
   spawnEnemy: function () {
+    // 分区刷怪：玩家在雾竹林时只刷狐影；旧山林仍走 spawnOldEnemy 的原逻辑
+    if (this.world.regionAt(this.player.x, this.player.y) === CONFIG.bamboo.name) return this.spawnBambooEnemy();
+    return this.spawnOldEnemy();
+  },
+
+  spawnOldEnemy: function () {
     if (this.enemies.length >= this.enemyDensity()) return false;
     const H = CONFIG.heat;
     const tier = this.heatTier();
@@ -8167,12 +10100,81 @@ const Game = {
     return true;
   },
 
+  /* 雾竹林专用刷怪：只刷狐影，同屏 2～3 只，不随凶潮增加数量；偶尔精英 */
+  spawnBambooEnemy: function () {
+    const C = CONFIG.fox, H = CONFIG.heat;
+    let count = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.type === 'fox' && !e.summonedBy) count++;
+    }
+    if (count >= CONFIG.bamboo.spawnTarget) return false;
+    const spawns = this.world.bambooSpawns;
+    if (!spawns.length) return false;
+    let pos = null;
+    for (let i = 0; i < 28; i++) {
+      const s = spawns[(Math.random() * spawns.length) | 0];
+      if (dist(s.x, s.y, this.player.x, this.player.y) < CONFIG.spawn.minDist) continue;
+      if (this.world.insideBarrier(s.x, s.y)) continue;
+      let crowded = false;
+      for (let k = 0; k < this.enemies.length; k++) {
+        const e = this.enemies[k];
+        if (dist2(e.x, e.y, s.x, s.y) < 42 * 42) { crowded = true; break; }
+      }
+      if (crowded) continue;
+      pos = s;
+      break;
+    }
+    if (!pos) return false;
+    const tier = this.heatTier();
+    const elite = chance(Math.min(H.eliteMax, CONFIG.elite.chance + tier * H.elitePerTier));
+    const affix = elite ? CONFIG.elite.affixes[Math.floor(Math.random() * CONFIG.elite.affixes.length)].key : null;
+    const e = new FoxShade(pos.x, pos.y, elite, affix);
+    const lv = this.pd ? this.pd.level : 1;
+    const hpMul = (1 + H.hpPerTier * tier) * (1 + H.levelHp * (lv - 1));
+    const dmgMul = (1 + H.dmgPerTier * tier) * (1 + H.levelDmg * (lv - 1));
+    const spdMul = 1 + H.speedPerTier * tier;
+    e.maxHp = Math.max(1, Math.round(e.maxHp * hpMul));
+    e.hp = e.maxHp;
+    e.dmgMul *= dmgMul;
+    e.speedMul *= spdMul;
+    e.heatTier = tier;
+    e.spawnLevel = lv;
+    this.enemies.push(e);
+    this.spawnInkBurst(pos.x, pos.y + 6, 7, true);
+    return true;
+  },
+
   updateRespawns: function (dt) {
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       const r = this.respawns[i];
       r.t -= dt;
       if (r.t <= 0) {
-        if (this.spawnEnemy()) this.respawns.splice(i, 1);
+        if (this.spawnOldEnemy()) this.respawns.splice(i, 1);
+        else r.t = 0.6;
+      }
+    }
+  },
+
+  /* 竹林补刷排队：只补到 2～3 只；玩家不在竹林时不补刷 */
+  updateBambooRespawns: function (dt) {
+    if (!this.world.inBamboo(this.player.x, this.player.y)) return;
+    const target = CONFIG.bamboo.spawnTarget;
+    let count = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.type === 'fox' && !e.summonedBy && !e.dead) count++;
+    }
+    const pending = this.bambooRespawns.length;
+    if (count + pending < target) {
+      const missing = target - count - pending;
+      for (let i = 0; i < missing; i++) this.bambooRespawns.push({ t: 0.4 + i * 0.42 });
+    }
+    for (let i = this.bambooRespawns.length - 1; i >= 0; i--) {
+      const r = this.bambooRespawns[i];
+      r.t -= dt;
+      if (r.t <= 0) {
+        if (this.spawnBambooEnemy()) this.bambooRespawns.splice(i, 1);
         else r.t = 0.6;
       }
     }
@@ -8383,6 +10385,64 @@ const Game = {
       if (!entry || !entry.item) continue;
       this.drops.push(new Drop('equip', entry.x, entry.y, { item: entry.item, persist: true, entry: entry }));
     }
+    this.restoreFoxFirstDrops();
+  },
+
+  /* 狐面剑客首杀掉落：未拾取的写入 flags.foxFirstDrops，读档后按原坐标恢复 */
+  restoreFoxFirstDrops: function () {
+    const flags = this.saveData && this.saveData.flags;
+    const list = (flags && flags.foxFirstDrops) || [];
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      if (!entry) continue;
+      const data = { persist: true, entry: entry };
+      if (entry.type === 'gold') {
+        if (!(Number(entry.gold) > 0)) continue;
+        data.gold = entry.gold;
+      } else if (entry.type === 'potion') {
+        if (typeof POTIONS === 'undefined' || !POTIONS[entry.potion]) continue;
+        data.potion = entry.potion;
+      } else if (entry.type === 'equip') {
+        if (!entry.item) continue;
+        data.item = entry.item;
+      } else if (entry.type !== 'foxToken') {
+        continue;
+      }
+      this.drops.push(new Drop(entry.type, entry.x, entry.y, data));
+    }
+  },
+
+  spawnFoxFirstDrop: function (type, x, y, data) {
+    data = data || {};
+    const ex = x + rand(-10, 10), ey = y + rand(-6, 6);
+    const entry = { type: type, x: ex, y: ey };
+    if (data.gold != null) entry.gold = data.gold;
+    if (data.potion) entry.potion = data.potion;
+    if (data.item) entry.item = data.item;
+    const flags = this.saveData.flags;
+    if (!Array.isArray(flags.foxFirstDrops)) flags.foxFirstDrops = [];
+    flags.foxFirstDrops.push(entry);
+    const drop = new Drop(type, ex, ey, {
+      gold: entry.gold, potion: entry.potion, item: entry.item,
+      persist: true, entry: entry
+    });
+    drop.bornT = this.worldT;
+    drop.fromX = ex;
+    drop.fromY = ey;
+    this.drops.push(drop);
+    if (type === 'equip' && data.item && (data.item.rarity | 0) >= 4) {
+      this.lootBanner = { item: data.item, t: 0, dur: 2.4 };
+      this.sfx('levelup');
+    }
+    return drop;
+  },
+
+  consumeFoxFirstDrop: function (d) {
+    if (!d || !d.persist || !d.entry) return;
+    const flags = this.saveData && this.saveData.flags;
+    if (!flags || !Array.isArray(flags.foxFirstDrops)) return;
+    const idx = flags.foxFirstDrops.indexOf(d.entry);
+    if (idx >= 0) flags.foxFirstDrops.splice(idx, 1);
   },
 
   spawnDrop: function (type, x, y, data) {
@@ -8519,6 +10579,7 @@ const Game = {
     const pd = this.pd;
     if (d.type === 'gold') {
       pd.gold += d.gold;
+      this.consumeFoxFirstDrop(d);
       this.sfx('coin');
       this.spawnDmgText(this.player.x, this.player.y - 40, '+' + d.gold + ' 铜钱', '#ffd76a', false);
       this.autosave();
@@ -8535,6 +10596,7 @@ const Game = {
         return false;
       }
       pd.potions[d.potion] = (pd.potions[d.potion] || 0) + 1;
+      this.consumeFoxFirstDrop(d);
       this.sfx('pickup');
       this.spawnDmgText(this.player.x, this.player.y - 40, info.name, '#e5523f', false);
       this.autosave();
@@ -8557,7 +10619,26 @@ const Game = {
         const idx = this.saveData.deathDrops.indexOf(d.entry);
         if (idx >= 0) this.saveData.deathDrops.splice(idx, 1);
       }
+      this.consumeFoxFirstDrop(d);
       this.sfx('pickup');
+      this.autosave();
+      return true;
+    }
+    if (d.type === 'foxToken') {
+      const flags = this.saveData.flags;
+      if (flags.foxToken) {
+        // 最多持有 1 个：重复令牌改 200 铜
+        pd.gold += 200;
+        this.toast('已有狐面令 · 改得 200 铜钱');
+        this.spawnDmgText(this.player.x, this.player.y - 40, '+200 铜钱', '#ffd76a', false);
+        this.sfx('coin');
+      } else {
+        flags.foxToken = 1;
+        this.toast('获得特殊物品：狐面令');
+        this.spawnSparks(this.player.x, this.player.y - 20, 10, '#ffd76a');
+        this.sfx('levelup');
+      }
+      this.consumeFoxFirstDrop(d);
       this.autosave();
       return true;
     }
@@ -8935,6 +11016,16 @@ const Game = {
         label: flags.bossDefeated ? '再战' : '迎战', prio: 3
       });
     }
+    if (w.foxSword) {
+      consider({ kind: 'foxSword', x: w.foxSword.x, y: w.foxSword.y, range: CONFIG.interact.foxSword, label: '查看', prio: 2 });
+    }
+    if (!this.foxBoss && w.foxLamp && (flags.foxQuest || 0) >= 2 &&
+        ((flags.foxQuest || 0) < 3 || this.foxBossRespawnReady())) {
+      consider({
+        kind: 'foxAltar', x: w.foxLamp.x, y: w.foxLamp.y, range: CONFIG.interact.foxAltar,
+        label: (flags.foxQuest || 0) >= 3 ? '再战' : '迎战', prio: 3
+      });
+    }
     this.interactTarget = best;
     return best;
   },
@@ -8970,6 +11061,16 @@ const Game = {
     if (t.kind === 'ancient') {
       this.interactTarget = null;
       this.triggerBoss();
+      return true;
+    }
+    if (t.kind === 'foxSword') {
+      this.interactTarget = null;
+      this.inspectFoxSword();
+      return true;
+    }
+    if (t.kind === 'foxAltar') {
+      this.interactTarget = null;
+      this.triggerFoxBoss();
       return true;
     }
     if (t.kind === 'grandpa') {
@@ -9414,6 +11515,244 @@ const Game = {
     }
   },
 
+  /* ---------------- 狐面剑客（隐藏 Boss，独立于树妖 this.boss） ---------------- */
+  foxBossRespawnLeft: function () {
+    const flags = this.saveData && this.saveData.flags;
+    if (!flags || (flags.foxQuest || 0) < 3) return 0;
+    return Math.max(0, (Number(flags.foxBossRespawnAt) || 0) - Date.now());
+  },
+
+  foxBossRespawnReady: function () {
+    if (this.foxBoss) return false;
+    const flags = this.saveData && this.saveData.flags;
+    if (!flags) return false;
+    if ((flags.foxQuest || 0) < 3) return false;
+    return Date.now() >= (Number(flags.foxBossRespawnAt) || 0);
+  },
+
+  getBigAltarPrompt: function () {
+    return (this.saveData.flags.foxToken)
+      ? '狐面令在怀里微微发热，巨影却没有动静。'
+      : '祭坛上的巨影沉睡着，石台中央的凹槽空着。';
+  },
+
+  /* 查看入口第一空地的断剑：首次走剧情并把隐藏任务补到 1 */
+  inspectFoxSword: function () {
+    const flags = this.saveData.flags;
+    if ((flags.foxQuest || 0) === 0) {
+      this.openStoryDialogue([
+        '断剑上的竹屑还是新的。剑痕一路延伸到竹林深处，风里夹着一声很轻的剑鸣。'
+      ], function () {
+        if ((this.saveData.flags.foxQuest || 0) < 1) {
+          this.saveData.flags.foxQuest = 1;
+          this.autosave();
+        }
+      }.bind(this), '断剑');
+    } else {
+      this.toast('断剑上的竹屑还是新的，剑痕指向竹林深处。');
+    }
+  },
+
+  /* 每帧 play 段检查：走到剑台空地（还没看断剑）也自动补触发到阶段 2 */
+  updateFoxQuest: function () {
+    if (this.state !== 'play' || this.overlay || this.dialogue || !this.world || !this.player) return;
+    const p = this.player, flags = this.saveData.flags;
+    if (p.hp <= 0) return;
+    if (this.world.regionAt(p.x, p.y) !== CONFIG.bamboo.name) return;
+    const B = CONFIG.bamboo;
+    if (Math.hypot(p.x - B.platform.x, p.y - B.platform.y) > B.platformTriggerR) return;
+    if ((flags.foxQuest || 0) < 2) {
+      flags.foxQuest = 2;
+      this.autosave();
+      this.toast('剑台就在前方。竹影里，有人握着剑。');
+      this.sfx('dialogue');
+    }
+  },
+
+  triggerFoxBoss: function () {
+    if (this.foxBoss) return;
+    const flags = this.saveData.flags;
+    if ((flags.foxQuest || 0) < 2) {
+      flags.foxQuest = 2;
+      this.autosave();
+    }
+    if ((flags.foxQuest || 0) >= 3 && !this.foxBossRespawnReady()) {
+      this.toast('狐面剑客尚未恢复');
+      return;
+    }
+    if ((flags.foxQuest || 0) < 3) {
+      this.openStoryDialogue([
+        '狐面剑客没有开口，只是缓缓拔出了剑。'
+      ], function () { this.startFoxBoss(); }.bind(this), '狐面剑客');
+    } else {
+      this.startFoxBoss();
+    }
+  },
+
+  startFoxBoss: function () {
+    if (this.foxBoss) return;
+    const C = CONFIG.foxBoss;
+    this.foxBoss = new FoxBoss(C.x, C.y, this.pd.level || 1);
+    this.foxBoss.introT = C.introT;
+    this.pendingStory = null;
+    // 镜头不锁定、不拉远；狐面剑客在整片竹林里追人
+    this.toast('狐面剑客 · 试剑');
+    this.sfx('golemWind');
+    this.shake(6, 0.3);
+    this.autosave();
+  },
+
+  resolveFoxBossCollision: function () {
+    if (!this.foxBoss) return;
+    const p = this.player, b = this.foxBoss;
+    const bdx = p.x - b.x, bdy = p.y - b.y;
+    const bd = Math.hypot(bdx, bdy) || 1;
+    const minD = b.radius + p.radius - 2;
+    if (bd < minD) {
+      p.x = b.x + (bdx / bd) * minD;
+      p.y = b.y + (bdy / bd) * minD;
+    }
+  },
+
+  clearFoxBossAdds: function () {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e && e.summonedBy === 'foxBoss') {
+        e.dead = true;
+        this.spawnInkBurst(e.x, e.y, 6, false);
+        this.enemies.splice(i, 1);
+      }
+    }
+  },
+
+  clearFoxBossBolts: function () {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      if (this.bolts[i] && this.bolts[i].style === 'foxfire') this.bolts.splice(i, 1);
+    }
+  },
+
+  spawnFoxBossMinions: function (boss) {
+    if (!boss) return 0;
+    const C = CONFIG.foxBoss, H = CONFIG.heat;
+    let alive = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e && !e.dead && e.summonedBy === 'foxBoss') alive++;
+    }
+    let need = Math.max(0, C.summonCount - alive);
+    if (need <= 0) return 0;
+    const w = this.world, p = this.player;
+    const lv = this.pd ? this.pd.level : 1;
+    const hpMul = 1 + H.levelHp * (lv - 1);
+    const dmgMul = 1 + H.levelDmg * (lv - 1);
+    let made = 0;
+    for (let k = 0; k < need; k++) {
+      let pos = null;
+      for (let tries = 0; tries < 24; tries++) {
+        const a = Math.random() * TAU;
+        const r = 58 + Math.random() * 70;
+        const x = boss.x + Math.cos(a) * r, y = boss.y + Math.sin(a) * r;
+        if (!w.inBamboo(x, y)) continue;
+        if (w.solidRect(x - 10, y - 10, x + 10, y + 8)) continue;
+        if (p && dist(x, y, p.x, p.y) < 34) continue;
+        pos = { x: x, y: y };
+        break;
+      }
+      if (!pos) continue;
+      const e = new FoxShade(pos.x, pos.y, false, null, { summonedBy: 'foxBoss', weak: true });
+      e.maxHp = Math.max(1, Math.round(e.maxHp * hpMul));
+      e.hp = e.maxHp;
+      e.dmgMul *= dmgMul;
+      e.spawnT = 0.22;
+      e.summonedBy = 'foxBoss';
+      e.weak = true;
+      this.enemies.push(e);
+      this.spawnInkBurst(e.x, e.y, 5, true);
+      made++;
+    }
+    if (made > 0) this.sfx('golemWind');
+    return made;
+  },
+
+  onFoxBossLeash: function (b) {
+    this.clearFoxBossAdds();
+    this.clearFoxBossBolts();
+    this.toast('狐面剑客退回剑台 · 缓缓恢复');
+  },
+
+  onFoxBossReengage: function (b) {
+    this.toast('狐面剑客 · 再战');
+    this.sfx('golemWind');
+  },
+
+  onFoxBossBar2: function (b) {
+    this.toast('狐面剑客 · 狐步');
+    this.sfx('golemWind');
+    this.shake(8, 0.3);
+    this.vibrate(40);
+  },
+
+  onFoxBossCrimson: function (b) {
+    this.toast('狐面剑客 · 绯月');
+    this.sfx('golemSlam');
+    this.shake(10, 0.35);
+    this.spawnImpact(b.x, b.y - 20, 0, 120, '#ff8a6a');
+    this.vibrate([30, 40, 80]);
+  },
+
+  rollFoxRepeatEquip: function () {
+    if (Math.random() < 0.20) return Items.generate(null, 4);
+    const r = Math.random();
+    const rarity = r < 0.30 ? 1 : (r < 0.80 ? 2 : 3);
+    return Items.generate(null, rarity);
+  },
+
+  onFoxBossKilled: function (b) {
+    const flags = this.saveData.flags;
+    const C = CONFIG.foxBoss;
+    const first = (flags.foxQuest || 0) < 3;
+    flags.foxQuest = 3;
+    flags.foxBossRespawnAt = Date.now() + C.respawnTime * 1000;
+    this.foxBoss = null;
+    this.clearFoxBossAdds();
+    this.clearFoxBossBolts();
+    this.spawnImpact(b.x, b.y - 20, 0, 190, '#ffd76a');
+    this.spawnSparks(b.x, b.y - 30, 26, '#d9a441');
+    this.spawnInkBurst(b.x, b.y, 14, false);
+    this.spawnInkSplat(b.x, b.y + 14, 26);
+    this.shake(16, 0.6);
+    this.freeze = Math.max(this.freeze, 0.2);
+    this.kickCamera(Math.atan2(b.y - this.player.y, b.x - this.player.x), 9, 0.24);
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, 0.04));
+    this.sfx('golemSlam');
+    this.vibrate([80, 60, 120]);
+    if (first) {
+      // 首杀：玄 + 灵 + 150 铜 + 额外仙品 + 10% 狐面令；全部落在地上并持久化
+      this.spawnFoxFirstDrop('equip', b.x + 16, b.y + 14, { item: Items.generate(null, 3) });
+      this.spawnFoxFirstDrop('equip', b.x - 16, b.y + 16, { item: Items.generate(null, 2) });
+      this.spawnFoxFirstDrop('gold', b.x, b.y + 12, { gold: 150 });
+      this.spawnFoxFirstDrop('equip', b.x, b.y + 22, { item: Items.generate(null, 4) });
+      if (Math.random() < 0.10) {
+        if (flags.foxToken) this.spawnFoxFirstDrop('gold', b.x, b.y + 26, { gold: 200 });
+        else this.spawnFoxFirstDrop('foxToken', b.x, b.y + 26, {});
+      }
+      this.autosave();
+      this.queueStory(['狐面落地，剑鸣消散。竹林里的狐影退进了竹影深处。']);
+    } else {
+      for (let i = 0; i < 2; i++) {
+        this.spawnDrop('equip', b.x + (i ? 18 : -18), b.y + 16, { item: this.rollFoxRepeatEquip() });
+      }
+      this.spawnDrop('gold', b.x, b.y + 12, { gold: 100 });
+      if (Math.random() < 0.50) this.spawnDrop('potion', b.x, b.y + 20, { potion: 'large' });
+      if (Math.random() < 0.10) {
+        if (flags.foxToken) this.spawnDrop('gold', b.x, b.y + 26, { gold: 200 });
+        else this.spawnDrop('foxToken', b.x, b.y + 26, {});
+      }
+      this.autosave();
+      this.toast('狐面剑客已败 · ' + Math.round(C.respawnTime / 60) + ' 分钟后可再战');
+    }
+  },
+
   tryDodge: function () {
     const p = this.player;
     if (!this.saveData.flags.learnedDodge) {
@@ -9672,9 +12011,9 @@ const Game = {
       if (Math.hypot(dx, dy) > reach + (e.radius || 12)) continue;
       const ang = Math.atan2(dy, dx) || 0;
       const res = e.hurt(dmg, ang, this, false) || { died: false, dealt: dmg, reduced: false };
-      if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem')) {
+      if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem' || e.type === 'fox')) {
         const K = CONFIG.feel.knock;
-        const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : K.imp);
+        const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : (e.type === 'fox' ? K.fox : K.imp));
         const power = base * 1.2;
         e.kbVx = Math.cos(ang) * power;
         e.kbVy = Math.sin(ang) * power;
@@ -9691,6 +12030,13 @@ const Game = {
       const res = b.hurt(dmg, ang, this, false) || { died: false, dealt: dmg, reduced: false };
       this.spawnSparks(b.x, b.y - 20, 8, '#c9a46a');
       this.spawnDmgText(b.x, b.y - 74, (res.died ? '反杀 ' : '反击 ') + res.dealt, '#ffe49a', true);
+    }
+    const fb = this.foxBoss;
+    if (fb && fb.active && fb.introT <= 0 && !fb.dead && Math.hypot(fb.x - p.x, fb.y - p.y) <= reach + fb.radius) {
+      const ang = Math.atan2(fb.y - p.y, fb.x - p.x) || 0;
+      const res = fb.hurt(dmg, ang, this, false) || { died: false, dealt: dmg, reduced: false };
+      this.spawnSparks(fb.x, fb.y - 30, 8, '#c9a46a');
+      this.spawnDmgText(fb.x, fb.y - 80, (res.died ? '反杀 ' : '反击 ') + res.dealt, '#ffe49a', true);
     }
   },
 
@@ -10083,8 +12429,17 @@ const Game = {
     let ty = p.y - 10 + Math.sin(p.face) * 6;
     if (this.boss && this.boss.active && !this.boss.returning) {
       // Boss 战：镜头向树妖方向偏，保证两者都在画面里
-      tx = p.x + (this.boss.x - p.x) * 0.5;
-      ty = p.y - 10 + (this.boss.y - 8 - p.y) * 0.8;
+      // 两个 Boss 同时在场时取较近者；狐面剑客单独在场时镜头照常跟随玩家。
+      let treeCamera = true;
+      if (this.foxBoss && this.foxBoss.active && !this.foxBoss.returning) {
+        const dTree = Math.hypot(this.boss.x - p.x, this.boss.y - p.y);
+        const dFox = Math.hypot(this.foxBoss.x - p.x, this.foxBoss.y - p.y);
+        treeCamera = dTree <= dFox;
+      }
+      if (treeCamera) {
+        tx = p.x + (this.boss.x - p.x) * 0.5;
+        ty = p.y - 10 + (this.boss.y - 8 - p.y) * 0.8;
+      }
     }
     this.cam.x = damp(this.cam.x, tx, 8, dt);
     this.cam.y = damp(this.cam.y, ty, 8, dt);
@@ -10296,12 +12651,14 @@ const Game = {
       list.push(d);
     }
     if (this.boss) list.push(this.boss);
+    if (this.foxBoss) list.push(this.foxBoss);
     if (this.state !== 'dead' && this.player.hp > 0) list.push(this.player);
     sortByFeet(list);
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
       if (!o.draw) continue;
-      if (o.kind) o.draw(ctx, o, this);
+      // 场景物件带 kind 且没有实体 type；狐面剑客按设计带 kind='foxBoss'，仍按实体绘制
+      if (o.kind && !o.type) o.draw(ctx, o, this);
       else o.draw(ctx, this);
     }
 
@@ -10368,6 +12725,9 @@ const Game = {
       ctx.setLineDash([]);
       ctx.restore();
     }
+
+    // 未开发雾区（只盖住大祭坛以东；lowFx 下保持静态）
+    this.world.drawFog(ctx, camX, camY, vw, vh, !!this.lowFx);
 
     // 粒子
     this.drawParticles(ctx);
@@ -10738,6 +13098,28 @@ const Game = {
         this.drawBubble(ctx, sg.x, sg.y - 44, sg.signText, camTop, true);
       }
     }
+    // 雾竹林：断剑 / 剑台旧石灯（只作附近交互提示，不任务标记、不指路）
+    if (w.foxSword && dist(p.x, p.y, w.foxSword.x, w.foxSword.y) < 150 && w.foxSword.y - 50 > camTop) {
+      const swordName = it && it.kind === 'foxSword' ? '断剑 · ' + it.label : '断剑';
+      paintText(ctx, swordName, w.foxSword.x, w.foxSword.y - 50,
+        it && it.kind === 'foxSword' ? 'rgba(255,224,154,0.95)' : 'rgba(239,230,210,0.68)',
+        'rgba(0,0,0,0.66)', 3, '11px ' + FONT_BRUSH, 600, 'center');
+    }
+    if (w.foxLamp && dist(p.x, p.y, w.foxLamp.x, w.foxLamp.y) < 170 && w.foxLamp.y - 60 > camTop) {
+      const fq = this.saveData.flags.foxQuest || 0;
+      let lampName = '旧石灯';
+      if (it && it.kind === 'foxAltar') lampName = '旧石灯 · ' + it.label;
+      else if (fq >= 3 && !this.foxBoss) {
+        const left = this.foxBossRespawnLeft();
+        if (left > 0) {
+          const sec = Math.ceil(left / 1000);
+          lampName = '旧石灯 · 再战 ' + Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60);
+        }
+      }
+      paintText(ctx, lampName, w.foxLamp.x, w.foxLamp.y - 60,
+        it && it.kind === 'foxAltar' ? 'rgba(255,224,154,0.95)' : 'rgba(239,230,210,0.62)',
+        'rgba(0,0,0,0.66)', 3, '11px ' + FONT_BRUSH, 600, 'center');
+    }
     // 可交互对象脚下的金色提示圈
     if (it) {
       let rx = it.x, ry = it.y + 5, ew = 20, eh = 8;
@@ -10790,7 +13172,7 @@ const Game = {
     }
     // 线索目标的金色标记（屏幕外由 drawClueArrow 用边缘箭头指路）
     const clue = this.getClueInfo();
-    if (clue && clue.x != null && clue.arrow !== false && !this.boss) {
+    if (clue && clue.x != null && clue.arrow !== false && !this.boss && !this.foxBoss) {
       let mx = clue.x, my = clue.y - 40, clabel = '';
       if (clue.kind === 'chief') { mx = w.chief.x; my = w.chief.y - 78; }
       else if (clue.kind === 'manual' && w.manual) { mx = w.manual.x; my = w.manual.y - 60; }
@@ -10821,7 +13203,7 @@ const Game = {
 
   /* 当前线索目标在屏幕外时，在屏幕边缘画金色指路箭头 */
   drawClueArrow: function (ctx, L) {
-    if (this.state !== 'play' || this.overlay || this.boss) return;
+    if (this.state !== 'play' || this.overlay || this.boss || this.foxBoss) return;
     const clue = this.getClueInfo();
     if (!clue || clue.x == null || clue.arrow === false) return;
     const w = this.w, h = this.h, zoom = this.zoom;
@@ -10957,12 +13339,13 @@ const Game = {
       }
 
       // Boss 血条
+      const bossStatusRows = (this.windT > 0 ? 1 : 0) + ((p.bindT > 0 || p.slowT > 0) ? 1 : 0);
+      const bossBaseY = L.hp.y - 32 - bossStatusRows * 17;
       if (this.boss) {
         const b = this.boss;
         const bbw = Math.min(360, this.w - 220);
         const bbx = L.combo.x - bbw / 2;
-        const statusRows = (this.windT > 0 ? 1 : 0) + ((p.bindT > 0 || p.slowT > 0) ? 1 : 0);
-        const bby = L.hp.y - 32 - statusRows * 17;
+        const bby = bossBaseY;
         const bbh = 10;
         const phaseNames = ['一', '二', '三'];
         const phaseLabel = ' · ' + (phaseNames[b.phase - 1] || b.phase) + '阶段' + (b.phase === 3 ? ' · 拔根追击' : b.phase === 2 ? ' · 暴怒' : '');
@@ -11000,18 +13383,55 @@ const Game = {
         }
       }
 
+      // 狐面剑客血条（两条血；和树妖同时存在时向上叠放）
+      if (this.foxBoss) {
+        const fb = this.foxBoss;
+        const fbw = Math.min(360, this.w - 220);
+        const fbx = L.combo.x - fbw / 2;
+        const fby = bossBaseY - (this.boss ? 38 : 0);
+        const fbh = 10;
+        const stageName = fb.stageLabel ? fb.stageLabel() : (fb.bar === 1 ? '试剑' : (fb.stage === 'crimson' ? '绯月' : '狐步'));
+        const foxResting = fb.returning && (fb.hp < fb.maxHp - 0.5 || Math.hypot(fb.x - fb.homeX, fb.y - fb.homeY) > 4);
+        const foxState = fb.introT > 0 ? ' · 苏醒中' : (foxResting ? ' · 回剑台恢复中' : '');
+        paintText(ctx, fb.name + ' · ' + stageName + foxState, L.combo.x, fby - 9,
+          fb.stage === 'crimson' ? '#ff9a7a' : '#d9ecdf', 'rgba(0,0,0,0.72)', 3, '13px ' + FONT_BRUSH, 700, 'center');
+        ctx.fillStyle = 'rgba(5,8,12,0.78)';
+        roundRect(ctx, fbx - 4, fby - 4, fbw + 8, fbh + 8, 7);
+        ctx.fill();
+        const gap = 4;
+        const segW = (fbw - gap) / 2;
+        ctx.save();
+        for (let i = 0; i < 2; i++) {
+          const barN = i + 1;
+          const fr = barN < fb.bar ? 0 : (barN === fb.bar ? clamp(fb.hp / fb.maxHp, 0, 1) : 1);
+          if (fr <= 0) continue;
+          ctx.globalAlpha = barN === fb.bar ? 1 : 0.62;
+          ctx.fillStyle = barN === 1 ? '#4fb39a' : (fb.stage === 'crimson' ? '#ff6f52' : '#e5673f');
+          roundRect(ctx, fbx + i * (segW + gap), fby, Math.max(3, segW * fr), fbh, 5);
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(239,230,210,0.5)';
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, fbx, fby, fbw, fbh, 5);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(5,8,12,0.62)';
+        ctx.fillRect(fbx + segW + gap / 2, fby, gap, fbh);
+      }
+
       // 山林凶潮
       if (!this.boss) {
         const insideNow = this.world.insideBarrier(p.x, p.y);
         const tierNow = this.heatTier();
         if (!insideNow) {
+          const regionName = this.world.regionAt(p.x, p.y);
           if (tierNow > 0) {
             const hk = Math.floor((this.fieldKills || 0) % CONFIG.heat.killsPerTier);
-            paintText(ctx, '凶潮 ×' + tierNow + ' · 妖气 ' + hk + '/' + CONFIG.heat.killsPerTier + ' · 妖物更强、掉落更好',
+            paintText(ctx, regionName + ' · 凶潮 ×' + tierNow + ' · 妖气 ' + hk + '/' + CONFIG.heat.killsPerTier + ' · 妖物更强、掉落更好',
               L.combo.x, 122, tierNow >= 6 ? '#ff9a7a' : tierNow >= 3 ? '#ffd76a' : 'rgba(239,230,210,0.85)',
               'rgba(0,0,0,0.62)', 3, '11px ' + FONT_UI, 600, 'center');
           } else {
-            paintText(ctx, '山林 · 凶潮将起', L.combo.x, 122, 'rgba(239,230,210,0.4)', 'rgba(0,0,0,0.5)', 2, '10px ' + FONT_UI, 500, 'center');
+            paintText(ctx, regionName + ' · 凶潮将起', L.combo.x, 122, 'rgba(239,230,210,0.4)', 'rgba(0,0,0,0.5)', 2, '10px ' + FONT_UI, 500, 'center');
           }
         } else if (this.fieldKills > 0.2) {
           paintText(ctx, '村内小憩 · 凶潮渐退' + (tierNow > 0 ? ' ×' + tierNow : ''),
@@ -11121,6 +13541,28 @@ const Game = {
       ctx.fillRect(hp.x - hp.w / 2, hp.y + hp.h + 2, hp.w, 3);
       ctx.fillStyle = 'rgba(255,215,120,0.9)';
       ctx.fillRect(hp.x - hp.w / 2, hp.y + hp.h + 2, hp.w * ep, 3);
+
+      // 大祭坛靠近提示（屏幕安全区，不碰右上功能键；本版不能激活/战斗）
+      if (this.toastT <= 0) {
+        const altarPoint = CONFIG.bamboo.altar;
+        if (dist(p.x, p.y, altarPoint.x, altarPoint.y) < 190) {
+          const altarMsg = this.getBigAltarPrompt();
+          ctx.save();
+          ctx.font = '500 12px ' + FONT_UI;
+          const atw = Math.min(this.w - 32, measureTextWidth(ctx, altarMsg) + 26);
+          const atx = (this.w - atw) / 2;
+          ctx.fillStyle = 'rgba(8,12,18,0.72)';
+          roundRect(ctx, atx, 78, atw, 28, 14);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(239,230,210,0.16)';
+          ctx.lineWidth = 1;
+          roundRect(ctx, atx, 78, atw, 28, 14);
+          ctx.stroke();
+          paintText(ctx, altarMsg, this.w / 2, 92, 'rgba(239,230,210,0.9)', 'rgba(0,0,0,0.5)', 2,
+            '12px ' + FONT_UI, 500, 'center', 'middle');
+          ctx.restore();
+        }
+      }
     }
   },
 
@@ -11901,7 +14343,9 @@ const Game = {
     const gap = 6;
     const cols = gridW >= 400 ? 8 : 6;
     const rows = Math.ceil(BAG_SIZE / cols);
-    const cell = Math.max(34, Math.min(56, (gridW - (cols - 1) * gap) / cols, (h - (rows - 1) * gap) / rows));
+    const specialH = 38;
+    const gridAvailH = h - specialH - 8;
+    const cell = Math.max(34, Math.min(56, (gridW - (cols - 1) * gap) / cols, (gridAvailH - (rows - 1) * gap) / rows));
     for (let i = 0; i < BAG_SIZE; i++) {
       const cx = x + (i % cols) * (cell + gap);
       const cy = y + Math.floor(i / cols) * (cell + gap);
@@ -11926,6 +14370,21 @@ const Game = {
         })(item));
       }
     }
+    // 特殊物品区：狐面令（不占装备格，不可出售/使用）
+    const spY = y + h - specialH;
+    const ownedToken = !!this.saveData.flags.foxToken;
+    ctx.fillStyle = 'rgba(239,230,210,0.04)';
+    roundRect(ctx, x, spY, gridW, specialH, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239,230,210,0.12)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, x, spY, gridW, specialH, 8);
+    ctx.stroke();
+    drawFoxTokenIcon(ctx, x + 23, spY + specialH / 2, 22, ownedToken ? 1 : 0.28);
+    paintText(ctx, '特殊物品', x + 42, spY + 12, 'rgba(239,230,210,0.55)', null, 0, '9px ' + FONT_UI, 600);
+    paintText(ctx, ownedToken ? '狐面令 · 已拥有' : '暂无', x + 42, spY + 26,
+      ownedToken ? '#ffd76a' : 'rgba(239,230,210,0.35)', 'rgba(0,0,0,0.5)', 2, '11px ' + FONT_BRUSH, 600);
+    if (ownedToken) paintText(ctx, '1 / 1', x + gridW - 10, spY + 26, 'rgba(239,230,210,0.42)', null, 0, '9px ' + FONT_UI, 500, 'right');
     const dx = x + gridW + 14;
     this.drawItemDetail(ctx, dx, y, detailW, h, this.ui.selSource === 'bag' ? this.ui.sel : null, 'bag');
   },
@@ -12124,23 +14583,8 @@ const Game = {
     paintText(ctx, '点击面板外或 Esc 返回', px + 20, py + ph - 20, 'rgba(239,230,210,0.3)', null, 0, '10px ' + FONT_UI, 400);
   },
 
-  drawQuestPanel: function (ctx, L) {
-    const w = this.w, h = this.h;
-    const self = this;
-    const pw = Math.min(600, w - 36);
-    const ph = Math.min(356, h - 20);
-    const px = (w - pw) / 2, py = (h - ph) / 2;
-    this.ui.panel = { x: px, y: py, w: pw, h: ph };
-    ctx.fillStyle = 'rgba(8,12,18,0.97)';
-    roundRect(ctx, px, py, pw, ph, 14);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(239,230,210,0.28)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, px, py, pw, ph, 14);
-    ctx.stroke();
-    paintText(ctx, '任 务', px + 20, py + 32, 'rgba(239,230,210,0.95)', null, 0, '18px ' + FONT_BRUSH, 700);
-    paintText(ctx, '主线 · 山村旧事　支线 · 守村试炼（可选）', px + 90, py + 31, 'rgba(239,230,210,0.45)', null, 0, '11px ' + FONT_UI, 500);
-    this.uiBtn(ctx, px + pw - 68, py + 12, 54, 28, '关闭', function () { self.closeOverlay(); }, { font: 12 });
+  /* 任务面板数据：主线 3 行 + 守村人支线 + 已触发的隐藏任务（触发前不显示） */
+  questPanelRows: function () {
     const flags = this.saveData.flags;
     const st = flags.questStage || 0;
     const k = flags.quest1Kills || 0;
@@ -12170,13 +14614,54 @@ const Game = {
       { title: '三 · 击败树妖', desc: '林间空地中央的千年古树醒了——用闪避穿过它的攻击，击败树妖。', status: flags.bossDefeated ? '完成' : st === 4 ? '进行中' : '未接', done: !!flags.bossDefeated, active: st === 4 && !flags.bossDefeated },
       { title: gpTitle, desc: gpDesc, status: gpStatus, done: gpDone, active: gpActive, side: true }
     ];
+    const fq = flags.foxQuest || 0;
+    if (fq > 0) {
+      const foxRow = { title: '隐藏任务 · 雾竹剑影', desc: '', status: '', done: false, active: false, hidden: true };
+      if (fq === 1) {
+        foxRow.desc = '循着剑痕，深入雾竹林。';
+        foxRow.status = '进行中';
+        foxRow.active = true;
+      } else if (fq === 2) {
+        foxRow.desc = '目标：迎战狐面剑客。';
+        foxRow.status = '可迎战';
+        foxRow.active = true;
+      } else {
+        foxRow.desc = '完成；180 秒后可再战。';
+        foxRow.status = '完成';
+        foxRow.done = true;
+      }
+      rows.push(foxRow);
+    }
+    return rows;
+  },
+
+  drawQuestPanel: function (ctx, L) {
+    const w = this.w, h = this.h;
+    const self = this;
+    const pw = Math.min(600, w - 36);
+    const ph = Math.min(356, h - 20);
+    const px = (w - pw) / 2, py = (h - ph) / 2;
+    this.ui.panel = { x: px, y: py, w: pw, h: ph };
+    ctx.fillStyle = 'rgba(8,12,18,0.97)';
+    roundRect(ctx, px, py, pw, ph, 14);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239,230,210,0.28)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, px, py, pw, ph, 14);
+    ctx.stroke();
+    paintText(ctx, '任 务', px + 20, py + 32, 'rgba(239,230,210,0.95)', null, 0, '18px ' + FONT_BRUSH, 700);
+    const questHeader = '主线 · 山村旧事　支线 · 守村试炼（可选）' + ((this.saveData.flags.foxQuest || 0) > 0 ? '　隐藏任务' : '');
+    paintText(ctx, questHeader, px + 90, py + 31, 'rgba(239,230,210,0.45)', null, 0, '11px ' + FONT_UI, 500);
+    this.uiBtn(ctx, px + pw - 68, py + 12, 54, 28, '关闭', function () { self.closeOverlay(); }, { font: 12 });
+    const flags = this.saveData.flags;
+    const rows = this.questPanelRows();
     const clueNow = this.getClueInfo();
     if (clueNow && clueNow.hint) {
       paintText(ctx, '线索：' + clueNow.hint, px + 20, py + 56, 'rgba(255,215,120,0.85)', null, 0, '11px ' + FONT_UI, 600);
     }
     const rowTop = py + 78;
     const rowGap = 5;
-    const rowH = Math.max(40, Math.min(56, (ph - 78 - 22 - rowGap * 3) / 4));
+    const rowH = Math.max(38, Math.min(56, (ph - 78 - 22 - rowGap * (rows.length - 1)) / rows.length));
     let yy = rowTop;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
