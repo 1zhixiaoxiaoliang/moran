@@ -1084,7 +1084,10 @@ const CONFIG = {
   dialogue: { triggerDist: 60, reuseCd: 8 },
 
   /* 交互按钮：靠近 NPC / 可交互物后按 E（或点「交」）才触发对话与语音 */
-  interact: { chief: 64, villager: 56, vendor: 78, manual: 64, ancient: 92, grandpa: 72, foxSword: 68, foxAltar: 92, cooldown: 0.3 },
+  interact: { chief: 64, villager: 56, vendor: 78, blacksmith: 74, manual: 64, ancient: 92, grandpa: 72, foxSword: 68, foxAltar: 92, cooldown: 0.3 },
+
+  /* 村中锻造师：强化 / 升阶 / 打造装备只能找他 */
+  blacksmith: { name: '锻造师' },
 
   save: { key: 'moran.save', bak: 'moran.save.bak', autosave: 10 },
 
@@ -1208,19 +1211,19 @@ const CONFIG = {
    ========================================================= */
 
 const RARITY = [
-  { key: 'common', name: '白', color: '#efe6d2', affixes: 0, sell: 3, req: 1,
+  { key: 'common', name: '白', color: '#efe6d2', affixes: 0, sell: 3,
     look: { robe: '#d8d2c3', robeDim: '#b8b09d', trim: '#efe6d2', glow: '#efe6d2' },
     names: { weapon: '铁剑', armor: '布衣', trinket: '木珠' } },
-  { key: 'fine', name: '绿', color: '#7fd38c', affixes: 1, sell: 10, req: 10,
+  { key: 'fine', name: '绿', color: '#7fd38c', affixes: 1, sell: 10,
     look: { robe: '#8fb896', robeDim: '#6d936f', trim: '#bfe8c1', glow: '#7fd38c' },
     names: { weapon: '青锋剑', armor: '青衫', trinket: '青玉佩' } },
-  { key: 'spirit', name: '蓝', color: '#6fb7ff', affixes: 2, sell: 30, req: 20,
+  { key: 'spirit', name: '蓝', color: '#6fb7ff', affixes: 2, sell: 30,
     look: { robe: '#7fa9d2', robeDim: '#5d7fa6', trim: '#a9d3ff', glow: '#6fb7ff' },
     names: { weapon: '流云剑', armor: '云纹道袍', trinket: '流霞佩' } },
-  { key: 'mystic', name: '紫', color: '#c48bff', affixes: 3, sell: 80, req: 30,
+  { key: 'mystic', name: '紫', color: '#c48bff', affixes: 3, sell: 80,
     look: { robe: '#7c5b9d', robeDim: '#5b3f78', trim: '#d3a8ff', glow: '#c48bff' },
     names: { weapon: '赤霄剑', armor: '墨云法衣', trinket: '墨玉珏' } },
-  { key: 'immortal', name: '橙', color: '#ffd166', affixes: 4, sell: 200, req: 40,
+  { key: 'immortal', name: '橙', color: '#ffd166', affixes: 4, sell: 200,
     look: { robe: '#c8a44f', robeDim: '#987a32', trim: '#ffe9a3', glow: '#ffd166' },
     names: { weapon: '霜天剑', armor: '天蚕羽衣', trinket: '寒星珏' } }
 ];
@@ -1276,6 +1279,26 @@ const POTION_ORDER = ['small', 'large'];
 
 const MAX_ENH = 10;
 const ENHANCE_COST = [40, 90, 180, 320, 500, 760, 1100, 1550, 2150, 2900];
+/* 装备等阶：每 10 级一档（一阶 1–10、二阶 11–20 … 六阶 51–60）；
+   每阶都能出 白/绿/蓝/紫/橙 五档品质；等级要求只跟等阶走，不再跟品质走。 */
+const MAX_TIER = 6;
+const TIER_REQ = [1, 11, 21, 31, 41, 51];
+const TIER_MUL = {
+  weapon: [1, 1.35, 1.75, 2.2, 2.7, 3.2],
+  armor: [1, 1.3, 1.65, 2.05, 2.5, 3.0],
+  trinket: [1, 1.1, 1.2, 1.3, 1.4, 1.5]
+};
+/* 锻造师费用（初值，可在 items.js 调）：打造 / 升阶 */
+const CRAFT_COST = [60, 130, 260, 520, 1000];
+const CRAFT_TIER_MUL = [1, 1.6, 2.5, 3.8, 5.5, 7.5];
+const TIER_UPGRADE_COST = [90, 220, 450, 820, 1400];
+const TIER_UPGRADE_RARITY_MUL = [0.7, 0.9, 1.1, 1.4, 1.8];
+const TIER_SELL_MUL = [1, 1.6, 2.4, 3.4, 4.6, 6];
+/* 词条随等阶放大的类别：固定值跟武器/护甲倍率，百分比跟佩饰倍率 */
+const AFFIX_TIER_KIND = {
+  atk: 'weapon', hp: 'weapon', killHeal: 'weapon', def: 'armor',
+  crit: 'trinket', critDmg: 'trinket', aspd: 'trinket', moveSpd: 'trinket', lifesteal: 'trinket'
+};
 const BAG_SIZE = 24;
 const PICKUP_RADIUS = 30;
 const DEATH = { equipDropChance: 0.3 };
@@ -1319,29 +1342,86 @@ const Items = {
     return Math.floor(range[0] + R() * (range[1] - range[0] + 1));
   },
 
-  /* slot 可为 null（随机槽位）；rarity 0~4 */
-  generate: function (slot, rarity, R) {
+  /* slot 可为 null（随机槽位）；rarity 0~4；tier 1~6（默认一阶） */
+  generate: function (slot, rarity, R, tier) {
     R = R || Math.random;
+    tier = Math.max(1, Math.min(MAX_TIER, Math.floor(Number(tier) || 1)));
     slot = slot || ['weapon', 'armor', 'trinket'][Math.floor(R() * 3)];
     rarity = Math.max(0, Math.min(RARITY.length - 1, rarity == null ? 0 : rarity));
-    const base = this.rollInt(BASE_RANGES[slot][rarity], R);
+    const baseMul = TIER_MUL[slot][tier - 1];
+    const rawBase = this.rollInt(BASE_RANGES[slot][rarity], R);
+    const base = slot === 'trinket' ? Math.round(rawBase * baseMul * 10) / 10 : Math.max(1, Math.round(rawBase * baseMul));
     const count = RARITY[rarity].affixes;
     const pool = AFFIXES.slice();
     const affixes = [];
     for (let i = 0; i < count && pool.length; i++) {
       const idx = Math.floor(R() * pool.length);
       const def = pool.splice(idx, 1)[0];
-      const val = this.rollInt(def.ranges[rarity - 1], R);
+      const rawVal = this.rollInt(def.ranges[rarity - 1], R);
+      const kind = AFFIX_TIER_KIND[def.key] || 'weapon';
+      const aMul = TIER_MUL[kind][tier - 1];
+      const val = def.unit === '%' ? Math.round(rawVal * aMul * 10) / 10 : Math.max(1, Math.round(rawVal * aMul));
       affixes.push({ key: def.key, val: val });
     }
     return {
       uid: 'i' + (Date.now().toString(36)) + '_' + (this._uid++),
       slot: slot,
       rarity: rarity,
+      tier: tier,
       base: base,
       affixes: affixes,
       enh: 0
     };
+  },
+
+  tierOf: function (item) {
+    const t = Math.floor(Number(item && item.tier) || 1);
+    return Math.max(1, Math.min(MAX_TIER, t));
+  },
+  tierForLevel: function (level) {
+    const lv = Math.max(1, Math.floor(Number(level) || 1));
+    return Math.min(MAX_TIER, Math.floor((lv - 1) / 10) + 1);
+  },
+  tierReq: function (tier) {
+    const t = Math.max(1, Math.min(MAX_TIER, Math.floor(Number(tier) || 1)));
+    return TIER_REQ[t - 1];
+  },
+  tierLabel: function (tierOrItem) {
+    const t = (tierOrItem && typeof tierOrItem === 'object') ? this.tierOf(tierOrItem)
+      : Math.max(1, Math.min(MAX_TIER, Math.floor(Number(tierOrItem) || 1)));
+    return ['一', '二', '三', '四', '五', '六'][t - 1] + '阶';
+  },
+  craftCost: function (rarity, tier) {
+    const r = Math.max(0, Math.min(RARITY.length - 1, Math.floor(Number(rarity) || 0)));
+    const t = Math.max(1, Math.min(MAX_TIER, Math.floor(Number(tier) || 1)));
+    return Math.round(CRAFT_COST[r] * CRAFT_TIER_MUL[t - 1]);
+  },
+  tierUpgradeCost: function (item) {
+    const tier = this.tierOf(item);
+    if (tier >= MAX_TIER) return null;
+    const r = Math.max(0, Math.min(RARITY.length - 1, Math.floor(Number(item.rarity) || 0)));
+    return Math.round(TIER_UPGRADE_COST[tier - 1] * TIER_UPGRADE_RARITY_MUL[r]);
+  },
+  /* 升阶：等阶 +1，基础属性/词条按等阶倍率换算；品质、词条条数、强化等级、UID 不变 */
+  upgradeTier: function (item) {
+    const tier = this.tierOf(item);
+    if (tier >= MAX_TIER) return false;
+    const next = tier + 1;
+    const slot = item.slot;
+    const baseRatio = TIER_MUL[slot][next - 1] / TIER_MUL[slot][tier - 1];
+    if (slot === 'trinket') item.base = Math.round(item.base * baseRatio * 10) / 10;
+    else item.base = Math.max(1, Math.round(item.base * baseRatio));
+    const affixes = item.affixes || [];
+    for (let i = 0; i < affixes.length; i++) {
+      const def = AFFIX_BY_KEY[affixes[i].key];
+      if (!def) continue;
+      const kind = AFFIX_TIER_KIND[def.key] || 'weapon';
+      const ratio = TIER_MUL[kind][next - 1] / TIER_MUL[kind][tier - 1];
+      if (def.unit === '%') affixes[i].val = Math.round(affixes[i].val * ratio * 10) / 10;
+      else affixes[i].val = Math.max(1, Math.round(affixes[i].val * ratio));
+    }
+    item.tier = next;
+    return true;
   },
 
   /** 强化后的基础属性（+10% / 级；词条不强化） */
@@ -1362,10 +1442,9 @@ const Items = {
     return prefix + r.names[item.slot];
   },
 
-  /** 装备需要的角色等级（白 1 / 绿 10 / 蓝 20 / 紫 30 / 橙 40） */
+  /** 装备需要的角色等级：只由等阶决定（一阶 1 / 二阶 11 / … / 六阶 51） */
   levelReq: function (item) {
-    const r = RARITY[item && item.rarity];
-    return r && r.req ? r.req : 1;
+    return this.tierReq(this.tierOf(item));
   },
 
   baseText: function (item) {
@@ -1395,7 +1474,8 @@ const Items = {
   },
 
   sellPrice: function (item) {
-    return RARITY[item.rarity].sell;
+    const r = RARITY[item.rarity] || RARITY[0];
+    return Math.round(r.sell * TIER_SELL_MUL[this.tierOf(item) - 1]);
   },
 
   /* 汇总一套已穿戴装备的加成 */
@@ -1422,13 +1502,13 @@ const Items = {
     return ENHANCE_COST[item.enh || 0];
   },
 
-  /* 可做融合材料的：背包里同槽位、同品级、带至少 1 条词条，且不是主装备自身 */
+  /* 可做融合材料的：背包里同槽位、同品级、同等阶、带至少 1 条词条，且不是主装备自身 */
   fuseCandidates: function (pd, base) {
     const list = [];
     for (let i = 0; i < pd.bag.length; i++) {
       const it = pd.bag[i];
       if (it === base || it.uid === base.uid) continue;
-      if (it.slot !== base.slot || it.rarity !== base.rarity) continue;
+      if (it.slot !== base.slot || it.rarity !== base.rarity || this.tierOf(it) !== this.tierOf(base)) continue;
       if (!it.affixes || !it.affixes.length) continue;
       list.push(it);
     }
@@ -1477,6 +1557,7 @@ const Items = {
     // 狐影掉落不吃凶潮加成（凶潮只让狐影更强）；等级仍按原规则
     const tier = type === 'fox' ? 0 : Math.max(0, opts.heatTier || 0);
     const level = Math.max(1, opts.level || 1);
+    const itemTier = opts.tier ? Math.max(1, Math.min(MAX_TIER, Math.floor(Number(opts.tier) || 1))) : this.tierForLevel(level);
     const t = LOOT[type] || LOOT.imp;
     const e = LOOT.elite;
     const eliteTable = elite ? (t.elite || e) : null;
@@ -1491,7 +1572,7 @@ const Items = {
         weights.push(table.rarity[i] * (i === 0 ? 1 : 1 + 0.10 * i * tier));
       }
       const r = this.rollRarity(weights, R);
-      out.equip = this.generate(null, r, R);
+      out.equip = this.generate(null, r, R, itemTier);
     }
     if (R() < table.gold.chance) {
       out.gold = Math.max(1, Math.round(this.rollInt([table.gold.min, table.gold.max], R) * expMul));
@@ -3145,6 +3226,111 @@ function drawVendorSprite(ctx, p, game) {
   ctx.fill();
 }
 
+/* 锻造师：村中铁匠铺（锻炉 + 铁砧 + 铁匠）。强化 / 升阶 / 打造只能找他 */
+function drawBlacksmithSprite(ctx, p, game) {
+  const x = p.x, y = p.y;
+  const t = game ? game.worldT : 0;
+  drawShadow(ctx, x, y + 6, 36, 9, 0.32);
+  // 锻炉（左侧）
+  ctx.fillStyle = '#343a40';
+  roundRect(ctx, x - 44, y - 42, 34, 42, 5);
+  ctx.fill();
+  ctx.fillStyle = '#2a2f34';
+  roundRect(ctx, x - 50, y - 58, 46, 20, 6);
+  ctx.fill();
+  ctx.strokeStyle = '#1f2428';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 38, y - 58);
+  ctx.lineTo(x - 38, y - 70);
+  ctx.moveTo(x - 48, y - 48);
+  ctx.lineTo(x - 44, y - 40);
+  ctx.stroke();
+  // 炉火
+  const fire = 0.55 + Math.sin(t * 3.1) * 0.16;
+  ctx.fillStyle = 'rgba(255,146,64,' + fire.toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.ellipse(x - 28, y - 47, 11, 5.5, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,224,150,' + (fire * 0.8).toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.ellipse(x - 28, y - 48, 5, 2.6, 0, 0, TAU);
+  ctx.fill();
+  // 烟
+  ctx.fillStyle = 'rgba(180,190,195,' + (0.10 + 0.05 * Math.sin(t * 1.4)).toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.ellipse(x - 38 + Math.sin(t * 1.1) * 4, y - 78 - ((t * 9) % 18), 7, 5, 0, 0, TAU);
+  ctx.fill();
+  // 铁砧（右侧）
+  ctx.fillStyle = '#3b4349';
+  ctx.beginPath();
+  ctx.moveTo(x + 20, y - 10);
+  ctx.lineTo(x + 40, y - 10);
+  ctx.lineTo(x + 45, y - 2);
+  ctx.lineTo(x + 36, y - 2);
+  ctx.lineTo(x + 34, y + 6);
+  ctx.lineTo(x + 46, y + 6);
+  ctx.lineTo(x + 46, y + 11);
+  ctx.lineTo(x + 14, y + 11);
+  ctx.lineTo(x + 14, y + 6);
+  ctx.lineTo(x + 26, y + 6);
+  ctx.lineTo(x + 24, y - 2);
+  ctx.lineTo(x + 15, y - 2);
+  ctx.closePath();
+  ctx.fill();
+  // 铁匠
+  ctx.save();
+  ctx.translate(x, y + 2);
+  ctx.fillStyle = '#4b3d31';
+  ctx.beginPath();
+  ctx.moveTo(-8, -23);
+  ctx.quadraticCurveTo(-13, -8, -10, 4);
+  ctx.lineTo(10, 4);
+  ctx.quadraticCurveTo(13, -8, 8, -23);
+  ctx.closePath();
+  ctx.fill();
+  // 围裙
+  ctx.fillStyle = '#7a5a3a';
+  ctx.fillRect(-8, -16, 16, 17);
+  ctx.fillStyle = '#5c432b';
+  ctx.fillRect(-8, -8, 16, 2);
+  // 头 / 发髻 / 胡须
+  ctx.fillStyle = '#d8c3a0';
+  ctx.beginPath();
+  ctx.arc(0, -30, 7, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#232a30';
+  ctx.beginPath();
+  ctx.arc(0, -32, 7, Math.PI, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#232a30';
+  ctx.beginPath();
+  ctx.arc(0, -39, 3, 0, TAU);
+  ctx.fill();
+  // 手臂 + 锤
+  ctx.strokeStyle = '#d8c3a0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(8, -14);
+  ctx.lineTo(20, -20 + Math.sin(t * 3.1) * 3);
+  ctx.stroke();
+  ctx.strokeStyle = '#6b5238';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(20, -20 + Math.sin(t * 3.1) * 3);
+  ctx.lineTo(25, -30 + Math.sin(t * 3.1) * 3);
+  ctx.stroke();
+  ctx.fillStyle = '#2c3339';
+  ctx.fillRect(18, -39 + Math.sin(t * 3.1) * 3, 13, 8);
+  ctx.restore();
+  // 火星
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 1.6 + i * 0.7) % 1;
+    ctx.fillStyle = 'rgba(255,200,110,' + (0.55 * (1 - k)).toFixed(2) + ')';
+    ctx.fillRect(x + 24 + Math.sin(t * 9 + i) * 4, y - 12 - k * 20, 1.6, 1.6);
+  }
+}
+
 /* 路边石灯 */
 function drawStoneLanternSprite(ctx, p, game) {
   const x = p.x, y = p.y;
@@ -3565,9 +3751,15 @@ class World {
     this.foxSword = null;
     this.foxLamp = null;
     this.bigAltar = null;
+    this.blacksmith = null;
     this.t = 0;
     this.generate();
     this.buildSpawns();
+    // 锻造师：追加在所有旧 props 之后，避免改变旧图 props 顺序（old-map-snapshot 要求）
+    this.blacksmith = this.addProp({
+      kind: 'blacksmith', x: 980, y: 935,
+      draw: drawBlacksmithSprite
+    });
     this.expandMap();
     this.buildBambooSpawns();
   }
@@ -8251,7 +8443,7 @@ const Game = {
   domStart: false,
   startSig: '',
   inApp: false,
-    version: '2.19',
+    version: '2.20',
   primaryAction: '',
   startError: '',
   frames: 0,
@@ -8393,7 +8585,8 @@ const Game = {
     this.pd = this.saveData.player;
     this.ui = {
       tab: 'char', sel: null, selSource: 'bag', hit: [], panel: null, fusionBase: null, fusionBack: 'bag', msg: '', msgT: 0,
-      grandpaMode: '', grandpaPick: -1, grandpaConfirm: false
+      grandpaMode: '', grandpaPick: -1, grandpaConfirm: false,
+      forgeTab: 'enhance', forgeSel: null, forgePage: 0, forgeSlot: 'weapon', forgeRarity: 0
     };
     Sfx.setMuted(!this.saveData.settings.sound);
     Sfx.setMusic(!!this.saveData.settings.music);
@@ -9493,6 +9686,8 @@ const Game = {
     this.ui.grandpaMode = '';
     this.ui.grandpaPick = -1;
     this.ui.grandpaConfirm = false;
+    this.ui.forgeSel = null;
+    this.ui.forgePage = 0;
     this.ui.fusionBase = null;
     this.ui.hit = [];
     this.stopVoice();
@@ -9518,7 +9713,7 @@ const Game = {
       }
     }
     const panel = this.ui.panel;
-    if (panel && (this.overlay === 'menu' || this.overlay === 'shop' || this.overlay === 'settings' || this.overlay === 'quest')) {
+    if (panel && (this.overlay === 'menu' || this.overlay === 'shop' || this.overlay === 'forge' || this.overlay === 'settings' || this.overlay === 'quest')) {
       if (tap.x < panel.x || tap.x > panel.x + panel.w || tap.y < panel.y || tap.y > panel.y + panel.h) {
         this.closeOverlay();
       }
@@ -10771,6 +10966,7 @@ const Game = {
   },
 
   enhanceItem: function (item) {
+    if (this.overlay !== 'forge') return false;
     const pd = this.pd;
     const cost = Items.enhanceCost(item);
     if (cost == null) {
@@ -10791,10 +10987,80 @@ const Game = {
     this.autosave();
   },
 
+  /* ---------------- 锻造师：强化 / 升阶 / 打造 ---------------- */
+  openForge: function () {
+    if (this.state !== 'play' || this.overlay) return;
+    this.openOverlay('forge');
+    if (this.overlay !== 'forge') return;
+    this.ui.forgeTab = 'enhance';
+    this.ui.forgeSel = null;
+    this.ui.forgePage = 0;
+    this.ui.forgeSlot = 'weapon';
+    this.ui.forgeRarity = 0;
+  },
+
+  forgeList: function () {
+    const pd = this.pd, list = [];
+    const slots = ['weapon', 'armor', 'trinket'];
+    for (let i = 0; i < slots.length; i++) {
+      if (pd.equip[slots[i]]) list.push({ item: pd.equip[slots[i]], source: 'equip' });
+    }
+    for (let i = 0; i < pd.bag.length; i++) list.push({ item: pd.bag[i], source: 'bag' });
+    return list;
+  },
+
+  upgradeItemTier: function (item) {
+    if (!item || this.overlay !== 'forge') return false;
+    const pd = this.pd;
+    const tier = Items.tierOf(item);
+    if (tier >= MAX_TIER) { this.toast('已是最高等阶'); this.sfx('denial'); return false; }
+    const nextReq = Items.tierReq(tier + 1);
+    if ((pd.level || 1) < nextReq) {
+      this.toast('角色等级不足 · 升级需要 Lv.' + nextReq);
+      this.sfx('denial');
+      return false;
+    }
+    const cost = Items.tierUpgradeCost(item);
+    if (cost == null) { this.toast('已是最高等阶'); this.sfx('denial'); return false; }
+    if (pd.gold < cost) { this.toast('铜钱不足 · 升级需要 ' + cost); this.sfx('denial'); return false; }
+    pd.gold -= cost;
+    if (!Items.upgradeTier(item)) return false;
+    this.recalcStats();
+    this.sfx('enhance');
+    this.toast('升级成功：' + Items.name(item) + ' → ' + Items.tierLabel(item));
+    this.syncSel();
+    this.autosave();
+    return true;
+  },
+
+  craftItem: function (slot, rarity) {
+    if (this.overlay !== 'forge') return null;
+    const pd = this.pd;
+    const tier = Items.tierForLevel(pd.level || 1);
+    if (pd.bag.length >= BAG_SIZE) {
+      this.toast('背包已满，无法打造');
+      this.sfx('denial');
+      return null;
+    }
+    const cost = Items.craftCost(rarity, tier);
+    if (pd.gold < cost) {
+      this.toast('铜钱不足 · 打造需要 ' + cost);
+      this.sfx('denial');
+      return null;
+    }
+    pd.gold -= cost;
+    const item = Items.generate(slot, rarity, Math.random, tier);
+    pd.bag.push(item);
+    this.sfx('enhance');
+    this.toast('打造成功：' + Items.tierLabel(item) + ' · ' + Items.name(item));
+    this.autosave();
+    return item;
+  },
+
   openFusion: function (base) {
     const cands = Items.fuseCandidates(this.pd, base);
     if (!cands.length) {
-      this.toast('没有可融合的材料（同槽位同品级、带词条、在背包里）');
+      this.toast('没有可融合的材料（同槽位同品级同等阶、带词条、在背包里）');
       this.sfx('denial');
       return;
     }
@@ -11046,6 +11312,7 @@ const Game = {
       consider({ kind: 'villager', x: vs[i].x, y: vs[i].y, range: CONFIG.interact.villager, label: '交谈', ref: vs[i], index: i, prio: 1 });
     }
     if (w.vendor) consider({ kind: 'vendor', x: w.vendor.x, y: w.vendor.y, range: CONFIG.interact.vendor, label: '交易', prio: 2 });
+    if (w.blacksmith) consider({ kind: 'blacksmith', x: w.blacksmith.x, y: w.blacksmith.y, range: CONFIG.interact.blacksmith, label: '锻造', prio: 2 });
     if ((flags.questStage || 0) === 3 && w.manual) {
       consider({ kind: 'manual', x: w.manual.x, y: w.manual.y - 14, range: CONFIG.interact.manual, label: '拾取', prio: 3 });
     }
@@ -11090,6 +11357,11 @@ const Game = {
       this.vendorLine = VENDOR_LINES[this.vendorTalkIdx];
       this.vendorTalkIdx = (this.vendorTalkIdx + 1) % VENDOR_LINES.length;
       this.speakVoice(this.vendorLine);
+      return true;
+    }
+    if (t.kind === 'blacksmith') {
+      this.interactTarget = null;
+      this.openForge();
       return true;
     }
     if (t.kind === 'manual') {
@@ -11530,9 +11802,10 @@ const Game = {
     this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, 0.04));
     this.sfx('golemSlam');
     this.vibrate([80, 60, 120]);
+    const dropTier = Items.tierForLevel(this.pd ? this.pd.level : 1);
     this.spawnDrop('gold', b.x, b.y + 12, { gold: 100 });
-    this.spawnDrop('equip', b.x + 12, b.y + 14, { item: Items.generate(null, 3) });
-    this.spawnDrop('equip', b.x - 14, b.y + 16, { item: Items.generate(null, 2) });
+    this.spawnDrop('equip', b.x + 12, b.y + 14, { item: Items.generate(null, 3, undefined, dropTier) });
+    this.spawnDrop('equip', b.x - 14, b.y + 16, { item: Items.generate(null, 2, undefined, dropTier) });
     this.spawnDrop('potion', b.x, b.y + 18, { potion: 'large' });
     this.autosave();
     if (first) {
@@ -11740,10 +12013,11 @@ const Game = {
   },
 
   rollFoxRepeatEquip: function () {
-    if (Math.random() < 0.20) return Items.generate(null, 4);
+    const tier = Items.tierForLevel(this.pd ? this.pd.level : 1);
+    if (Math.random() < 0.20) return Items.generate(null, 4, undefined, tier);
     const r = Math.random();
     const rarity = r < 0.30 ? 1 : (r < 0.80 ? 2 : 3);
-    return Items.generate(null, rarity);
+    return Items.generate(null, rarity, undefined, tier);
   },
 
   onFoxBossKilled: function (b) {
@@ -11765,12 +12039,13 @@ const Game = {
     this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, 0.04));
     this.sfx('golemSlam');
     this.vibrate([80, 60, 120]);
+    const dropTier = Items.tierForLevel(this.pd ? this.pd.level : 1);
     if (first) {
       // 首杀：玄 + 灵 + 150 铜 + 额外仙品 + 10% 狐面令；全部落在地上并持久化
-      this.spawnFoxFirstDrop('equip', b.x + 16, b.y + 14, { item: Items.generate(null, 3) });
-      this.spawnFoxFirstDrop('equip', b.x - 16, b.y + 16, { item: Items.generate(null, 2) });
+      this.spawnFoxFirstDrop('equip', b.x + 16, b.y + 14, { item: Items.generate(null, 3, undefined, dropTier) });
+      this.spawnFoxFirstDrop('equip', b.x - 16, b.y + 16, { item: Items.generate(null, 2, undefined, dropTier) });
       this.spawnFoxFirstDrop('gold', b.x, b.y + 12, { gold: 150 });
-      this.spawnFoxFirstDrop('equip', b.x, b.y + 22, { item: Items.generate(null, 4) });
+      this.spawnFoxFirstDrop('equip', b.x, b.y + 22, { item: Items.generate(null, 4, undefined, dropTier) });
       if (Math.random() < 0.10) {
         if (flags.foxToken) this.spawnFoxFirstDrop('gold', b.x, b.y + 26, { gold: 200 });
         else this.spawnFoxFirstDrop('foxToken', b.x, b.y + 26, {});
@@ -13118,6 +13393,11 @@ const Game = {
       const vt = it && it.kind === 'vendor' ? '货郎 · 交易' : '货郎';
       paintText(ctx, vt, w.vendor.x, w.vendor.y - 74, 'rgba(217,164,65,0.85)', 'rgba(0,0,0,0.65)', 3, '11px ' + FONT_BRUSH, 600, 'center');
     }
+    // 锻造师
+    if (w.blacksmith && dist(p.x, p.y, w.blacksmith.x, w.blacksmith.y) < 130 && w.blacksmith.y - 84 > camTop) {
+      const bt = it && it.kind === 'blacksmith' ? '锻造师 · 锻造' : '锻造师';
+      paintText(ctx, bt, w.blacksmith.x, w.blacksmith.y - 84, 'rgba(255,176,96,0.92)', 'rgba(0,0,0,0.68)', 3, '11px ' + FONT_BRUSH, 600, 'center');
+    }
     // 村民气泡
     const vs = w.villagers || [];
     for (let i = 0; i < vs.length; i++) {
@@ -14052,6 +14332,7 @@ const Game = {
     if (this.overlay === 'settings') this.drawSettings(ctx, L);
     else if (this.overlay === 'menu') this.drawMenu(ctx, L);
     else if (this.overlay === 'shop') this.drawShop(ctx, L);
+    else if (this.overlay === 'forge') this.drawForge(ctx, L);
     else if (this.overlay === 'fusion') this.drawFusion(ctx, L);
     else if (this.overlay === 'quest') this.drawQuestPanel(ctx, L);
     else if (this.overlay === 'grandpa') this.drawGrandpaOverlay(ctx, L);
@@ -14364,7 +14645,7 @@ const Game = {
       paintText(ctx, defs[i][1], x + 52, sy + 15, 'rgba(239,230,210,0.45)', null, 0, '10px ' + FONT_UI, 500);
       if (item) {
         paintText(ctx, Items.name(item) + (item.enh ? ' +' + item.enh : ''), x + 52, sy + 31, RARITY[item.rarity].color, null, 0, '13px ' + FONT_UI, 700);
-        paintText(ctx, Items.baseText(item) + ' · 评分 ' + Items.score(item), x + 52, sy + 45, 'rgba(239,230,210,0.5)', null, 0, '9px ' + FONT_UI, 500);
+        paintText(ctx, Items.tierLabel(item) + ' · ' + Items.baseText(item) + ' · 评分 ' + Items.score(item), x + 52, sy + 45, 'rgba(239,230,210,0.5)', null, 0, '9px ' + FONT_UI, 500);
         this.ui.hit.push((function (it) {
           return { x: x, y: sy, w: leftW, h: 52, fn: function () { self.selectItem(it, 'equip'); } };
         })(item));
@@ -14404,6 +14685,7 @@ const Game = {
         }
         if (item.enh) paintText(ctx, '+' + item.enh, cx + cell - 5, cy + 11, '#ffd76a', null, 0, '9px ' + FONT_UI, 700, 'right');
         paintText(ctx, SLOT_INFO[item.slot].label.charAt(0), cx + 7, cy + 11, 'rgba(239,230,210,0.45)', null, 0, '8px ' + FONT_UI, 500);
+        if (Items.tierOf(item) > 1) paintText(ctx, Items.tierLabel(item), cx + 6, cy + cell - 6, 'rgba(239,230,210,0.38)', null, 0, '8px ' + FONT_UI, 500);
         this.ui.hit.push((function (it) {
           return { x: cx, y: cy, w: cell, h: cell, fn: function () { self.selectItem(it, 'bag'); } };
         })(item));
@@ -14447,7 +14729,7 @@ const Game = {
     let yy = y + 22;
     paintText(ctx, Items.name(item) + (item.enh ? ' +' + item.enh : ''), tx, yy, r.color, 'rgba(0,0,0,0.5)', 2, '15px ' + FONT_BRUSH, 700);
     yy += 19;
-    paintText(ctx, SLOT_INFO[item.slot].label + ' · 评分 ' + Items.score(item) + ' · 卖价 ' + Items.sellPrice(item),
+    paintText(ctx, SLOT_INFO[item.slot].label + ' · ' + Items.tierLabel(item) + ' · 评分 ' + Items.score(item) + ' · 卖价 ' + Items.sellPrice(item),
       tx, yy, 'rgba(239,230,210,0.45)', null, 0, '10px ' + FONT_UI, 500);
     yy += 18;
     const reqLv = Items.levelReq(item);
@@ -14476,16 +14758,12 @@ const Game = {
       btns.push({ label: canEquip ? '装备' : '需 Lv.' + reqLv, fn: function () { self.equipFromBag(item); }, disabled: !canEquip });
     }
     else if (source === 'equip') btns.push({ label: '卸下', fn: function () { self.unequip(item.slot); } });
-    const cost = Items.enhanceCost(item);
-    btns.push({
-      label: cost == null ? '已满 +' + MAX_ENH : '强化 +' + (item.enh + 1) + ' · ' + cost,
-      fn: function () { self.enhanceItem(item); },
-      disabled: cost == null
-    });
     if (item.rarity >= 1) btns.push({ label: '融合', fn: function () { self.openFusion(item); } });
     if (source === 'bag') btns.push({ label: '出售 +' + Items.sellPrice(item), fn: function () { self.sellFromBag(item); } });
     const bw = (w - 34) / 2, bh = 28;
     const rowsN = Math.ceil(btns.length / 2);
+    paintText(ctx, '强化 / 升级 / 打造：村中锻造师', x + 12, y + h - 14 - rowsN * (bh + 7) - 13,
+      'rgba(255,176,96,0.55)', null, 0, '9px ' + FONT_UI, 500);
     for (let i = 0; i < btns.length; i++) {
       const bx = x + 12 + (i % 2) * (bw + 10);
       const by = y + h - 14 - (rowsN - Math.floor(i / 2)) * (bh + 7);
@@ -14576,6 +14854,183 @@ const Game = {
         { font: 11, disabled: cnt === 0 });
     }
     paintText(ctx, '点击面板外或 Esc 离开', px + pw / 2, py + ph - 12, 'rgba(239,230,210,0.3)', null, 0, '10px ' + FONT_UI, 400, 'center');
+  },
+
+  /* 锻造师覆盖层：强化 / 升阶 / 打造 */
+  drawForge: function (ctx, L) {
+    const w = this.w, h = this.h, self = this;
+    const pw = Math.min(820, w - 28), ph = Math.min(344, h - 16);
+    const px = (w - pw) / 2, py = (h - ph) / 2;
+    this.ui.panel = { x: px, y: py, w: pw, h: ph };
+    ctx.fillStyle = 'rgba(8,12,18,0.97)';
+    roundRect(ctx, px, py, pw, ph, 14);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239,230,210,0.28)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, px, py, pw, ph, 14);
+    ctx.stroke();
+    paintText(ctx, '锻造师 · 铁匠铺', px + 20, py + 31, 'rgba(239,230,210,0.95)', null, 0, '17px ' + FONT_BRUSH, 700);
+    paintText(ctx, '铜钱 ' + this.pd.gold, px + pw - 76, py + 30, 'rgba(255,215,120,0.85)', null, 0, '12px ' + FONT_UI, 600, 'right');
+    this.uiBtn(ctx, px + pw - 62, py + 12, 48, 28, '关闭', function () { self.closeOverlay(); }, { font: 11 });
+    const tabs = [['enhance', '强化'], ['tier', '升级'], ['craft', '打造']];
+    let tx = px + 178;
+    for (let i = 0; i < tabs.length; i++) {
+      const k = tabs[i][0];
+      this.uiBtn(ctx, tx, py + 12, 62, 28, tabs[i][1], (function (key) {
+        return function () { self.ui.forgeTab = key; self.sfx('page'); };
+      })(k), { active: this.ui.forgeTab === k, r: 7, font: 12 });
+      tx += 68;
+    }
+    const cx = px + 16, cy = py + 50, cw = pw - 32, ch = ph - 62;
+    if (this.ui.forgeTab === 'craft') this.drawForgeCraftTab(ctx, cx, cy, cw, ch);
+    else this.drawForgeItemTab(ctx, cx, cy, cw, ch, this.ui.forgeTab === 'tier');
+  },
+
+  drawForgeItemTab: function (ctx, x, y, w, h, tierMode) {
+    const self = this, pd = this.pd;
+    const list = this.forgeList();
+    let sel = this.ui.forgeSel;
+    if (sel && !list.some(function (e) { return e.item === sel || (e.item.uid && e.item.uid === sel.uid); })) sel = null;
+    if (!sel && list.length) sel = list[0].item;
+    this.ui.forgeSel = sel;
+    const listW = Math.min(356, Math.max(250, w * 0.46));
+    const gap = 6, cols = 6, rows = 3, perPage = cols * rows;
+    const cell = Math.floor((listW - (cols - 1) * gap) / cols);
+    const pages = Math.max(1, Math.ceil(list.length / perPage));
+    let page = Math.floor(Number(this.ui.forgePage) || 0);
+    if (page < 0) page = 0;
+    if (page >= pages) page = pages - 1;
+    this.ui.forgePage = page;
+    const start = page * perPage;
+    for (let i = 0; i < perPage; i++) {
+      const entry = list[start + i];
+      if (!entry) break;
+      const item = entry.item;
+      const gx = x + (i % cols) * (cell + gap);
+      const gy = y + Math.floor(i / cols) * (cell + gap);
+      const selected = sel && (sel === item || (sel.uid && sel.uid === item.uid));
+      ctx.fillStyle = selected ? 'rgba(200,55,45,0.18)' : 'rgba(239,230,210,0.055)';
+      roundRect(ctx, gx, gy, cell, cell, 8);
+      ctx.fill();
+      ctx.strokeStyle = selected ? '#e5523f' : RARITY[item.rarity].color;
+      ctx.lineWidth = selected ? 2 : 1;
+      roundRect(ctx, gx, gy, cell, cell, 8);
+      ctx.stroke();
+      if (!GameIcons.draw(ctx, item, gx + cell / 2, gy + cell / 2, cell * 0.78)) {
+        paintText(ctx, RARITY[item.rarity].names[item.slot], gx + cell / 2, gy + cell / 2 + 1, RARITY[item.rarity].color, 'rgba(0,0,0,0.5)', 2, Math.min(11, cell * 0.25) + 'px ' + FONT_UI, 700, 'center', 'middle');
+      }
+      if (item.enh) paintText(ctx, '+' + item.enh, gx + cell - 5, gy + 11, '#ffd76a', null, 0, '9px ' + FONT_UI, 700, 'right');
+      paintText(ctx, SLOT_INFO[item.slot].label.charAt(0), gx + 7, gy + 11, 'rgba(239,230,210,0.45)', null, 0, '8px ' + FONT_UI, 500);
+      paintText(ctx, entry.source === 'equip' ? '装' : Items.tierLabel(item), gx + (entry.source === 'equip' ? 7 : 6), gy + cell - 6,
+        entry.source === 'equip' ? 'rgba(159,216,168,0.75)' : 'rgba(239,230,210,0.38)', null, 0, '8px ' + FONT_UI, 500);
+      this.ui.hit.push({ x: gx, y: gy, w: cell, h: cell, fn: (function (it) {
+        return function () { self.ui.forgeSel = it; self.sfx('click'); };
+      })(item) });
+    }
+    if (pages > 1) {
+      const ny = y + rows * (cell + gap) + 4;
+      this.uiBtn(ctx, x, ny, 70, 26, '上一页', function () { self.ui.forgePage = (self.ui.forgePage - 1 + pages) % pages; }, { font: 10 });
+      this.uiBtn(ctx, x + listW - 70, ny, 70, 26, '下一页', function () { self.ui.forgePage = (self.ui.forgePage + 1) % pages; }, { font: 10 });
+      paintText(ctx, (page + 1) + ' / ' + pages, x + listW / 2, ny + 17, 'rgba(239,230,210,0.45)', null, 0, '10px ' + FONT_UI, 500, 'center');
+    } else if (!list.length) {
+      paintText(ctx, '没有可锻造的装备', x + listW / 2, y + 70, 'rgba(239,230,210,0.4)', null, 0, '11px ' + FONT_UI, 500, 'center');
+    }
+    const dx = x + listW + 14, dw = w - listW - 14;
+    ctx.fillStyle = 'rgba(239,230,210,0.045)';
+    roundRect(ctx, dx, y, dw, h - 4, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239,230,210,0.14)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, dx, y, dw, h - 4, 10);
+    ctx.stroke();
+    const item = sel;
+    if (!item) {
+      paintText(ctx, '选择一件装备', dx + dw / 2, y + h / 2, 'rgba(239,230,210,0.35)', null, 0, '12px ' + FONT_UI, 500, 'center', 'middle');
+      return;
+    }
+    const r = RARITY[item.rarity];
+    const drewIcon = GameIcons.draw(ctx, item, dx + 34, y + 36, 42);
+    const tx = drewIcon ? dx + 62 : dx + 12;
+    let yy = y + 22;
+    paintText(ctx, Items.name(item) + (item.enh ? ' +' + item.enh : ''), tx, yy, r.color, 'rgba(0,0,0,0.5)', 2, '15px ' + FONT_BRUSH, 700);
+    yy += 19;
+    paintText(ctx, SLOT_INFO[item.slot].label + ' · ' + Items.tierLabel(item) + ' · 评分 ' + Items.score(item), tx, yy, 'rgba(239,230,210,0.45)', null, 0, '10px ' + FONT_UI, 500);
+    yy += 18;
+    const reqLv = Items.levelReq(item);
+    const lvOk = (this.pd.level || 1) >= reqLv;
+    paintText(ctx, '需要等级 Lv.' + reqLv + (lvOk ? '' : '（等级不足）'), tx, yy, lvOk ? 'rgba(239,230,210,0.58)' : '#ff8a78', null, 0, '10px ' + FONT_UI, 600);
+    yy += 20;
+    paintText(ctx, Items.baseText(item), dx + 12, yy, 'rgba(239,230,210,0.92)', null, 0, '12px ' + FONT_UI, 600);
+    yy += 20;
+    if (item.affixes && item.affixes.length) {
+      for (let i = 0; i < item.affixes.length; i++) {
+        paintText(ctx, '· ' + Items.affixText(item.affixes[i]), dx + 14, yy, 'rgba(160,215,205,0.95)', null, 0, '11px ' + FONT_UI, 600);
+        yy += 16;
+      }
+    } else {
+      paintText(ctx, '无词条', dx + 12, yy, 'rgba(239,230,210,0.35)', null, 0, '11px ' + FONT_UI, 500);
+      yy += 16;
+    }
+    const btnW = Math.min(240, dw - 24), btnX = dx + (dw - btnW) / 2, btnY = y + h - 56;
+    if (!tierMode) {
+      const cost = Items.enhanceCost(item);
+      this.uiBtn(ctx, btnX, btnY, btnW, 32, cost == null ? '已满 +' + MAX_ENH : '强化 +' + ((item.enh || 0) + 1) + ' · ' + cost,
+        function () { self.enhanceItem(item); }, { disabled: cost == null, font: 12 });
+    } else {
+      const tier = Items.tierOf(item);
+      if (tier >= MAX_TIER) {
+        this.uiBtn(ctx, btnX, btnY, btnW, 32, '已满 ' + Items.tierLabel(tier), null, { disabled: true, font: 12 });
+      } else {
+        const nextReq = Items.tierReq(tier + 1);
+        const needLv = (this.pd.level || 1) < nextReq;
+        const cost = Items.tierUpgradeCost(item);
+        this.uiBtn(ctx, btnX, btnY, btnW, 32, needLv ? ('升级需 Lv.' + nextReq) : ('升级 → ' + Items.tierLabel(tier + 1) + ' · ' + cost),
+          function () { self.upgradeItemTier(item); }, { disabled: needLv, font: 12 });
+      }
+    }
+    paintText(ctx, '强化 / 升级 / 打造只可在锻造师处进行', dx + dw / 2, y + h - 10, 'rgba(255,176,96,0.5)', null, 0, '9px ' + FONT_UI, 500, 'center');
+  },
+
+  drawForgeCraftTab: function (ctx, x, y, w, h) {
+    const self = this, pd = this.pd;
+    const tier = Items.tierForLevel(pd.level || 1);
+    const slots = [['weapon', '武器'], ['armor', '护甲'], ['trinket', '佩饰']];
+    let slot = this.ui.forgeSlot;
+    if (!SLOT_INFO[slot]) slot = 'weapon';
+    let rarity = Math.max(0, Math.min(RARITY.length - 1, Math.floor(Number(this.ui.forgeRarity) || 0)));
+    paintText(ctx, '部位', x + 4, y + 14, 'rgba(239,230,210,0.5)', null, 0, '10px ' + FONT_UI, 500);
+    for (let i = 0; i < slots.length; i++) {
+      const key = slots[i][0];
+      this.uiBtn(ctx, x + i * 92, y + 22, 84, 32, slots[i][1], (function (k) {
+        return function () { self.ui.forgeSlot = k; self.sfx('click'); };
+      })(key), { active: slot === key, font: 12 });
+    }
+    paintText(ctx, '品质（每一阶都含 白 / 绿 / 蓝 / 紫 / 橙）', x + 4, y + 78, 'rgba(239,230,210,0.5)', null, 0, '10px ' + FONT_UI, 500);
+    for (let r = 0; r < RARITY.length; r++) {
+      this.uiBtn(ctx, x + r * 84, y + 86, 76, 32, RARITY[r].name + '色', (function (rr) {
+        return function () { self.ui.forgeRarity = rr; self.sfx('click'); };
+      })(r), { active: rarity === r, font: 12, color: RARITY[r].color });
+    }
+    const cost = Items.craftCost(rarity, tier);
+    const range = BASE_RANGES[slot][rarity];
+    const mul = TIER_MUL[slot][tier - 1];
+    const minV = slot === 'trinket' ? Math.round(range[0] * mul * 10) / 10 : Math.round(range[0] * mul);
+    const maxV = slot === 'trinket' ? Math.round(range[1] * mul * 10) / 10 : Math.round(range[1] * mul);
+    const infoY = y + 136;
+    ctx.fillStyle = 'rgba(239,230,210,0.045)';
+    roundRect(ctx, x, infoY, w, 96, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239,230,210,0.12)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, x, infoY, w, 96, 10);
+    ctx.stroke();
+    const r = RARITY[rarity];
+    paintText(ctx, '打造 ' + Items.tierLabel(tier) + ' · ' + r.name + '色 ' + SLOT_INFO[slot].label, x + 16, infoY + 24, r.color, null, 0, '15px ' + FONT_BRUSH, 700);
+    paintText(ctx, '需求等级 Lv.' + Items.tierReq(tier) + ' · 基础' + SLOT_INFO[slot].baseLabel + ' ' + minV + ' ~ ' + maxV + ' · 词条 ' + r.affixes + ' 条（随机）', x + 16, infoY + 48, 'rgba(239,230,210,0.62)', null, 0, '11px ' + FONT_UI, 500);
+    paintText(ctx, '消耗 ' + cost + ' 铜钱 · 当前等阶按角色等级（' + Items.tierLabel(tier) + '）', x + 16, infoY + 70, 'rgba(255,215,120,0.8)', null, 0, '11px ' + FONT_UI, 600);
+    const full = pd.bag.length >= BAG_SIZE;
+    this.uiBtn(ctx, x + w - 240, y + h - 40, 224, 34, full ? '背包已满' : '打造 · ' + cost + ' 铜钱', function () { self.craftItem(slot, rarity); }, { disabled: full, font: 12, active: !full });
+    paintText(ctx, '打造会生成随机基础属性与词条', x + 4, y + h - 20, 'rgba(239,230,210,0.4)', null, 0, '10px ' + FONT_UI, 500);
   },
 
   drawFusion: function (ctx) {
