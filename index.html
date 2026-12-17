@@ -874,8 +874,9 @@ const FONT_UI = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sa
 
 const CONFIG = {
   tile: 32,
-  /* 旧图为 53×41；向东扩到 106×41。旧区域按原尺寸/原种子冻结，新区域独立生成。 */
-  map: { w: 106, h: 41, oldW: 53, oldH: 41 },
+  /* 旧图为 53×41；向东扩到 160×41。旧区域按原尺寸/原种子冻结，新区域独立生成。
+     53–73 雾竹林、74–86 大祭坛、87–109 不可达雾区、110+ 妖域（传送门连接）。 */
+  map: { w: 160, h: 41, oldW: 53, oldH: 41 },
 
   camera: { zoomRef: 250, minZoom: 1.45, maxZoom: 2.0 },
 
@@ -898,6 +899,9 @@ const CONFIG = {
       wisp: 205,
       golem: 58,
       fox: 150,
+      lantern: 205,
+      twin: 220,
+      papermaster: 90,
       eliteMul: 0.82,
       heavyMul: 1.45,
       critMul: 1.18,
@@ -937,6 +941,23 @@ const CONFIG = {
     platformTriggerR: 128,
     mapViewW: 74,
     groundBakeTiles: 85
+  },
+
+  /* 妖域：传送门连接的下一片区域（x 单位=瓦片）。
+     110–124 乱葬岗，125–140 纸坊，141–158 鬼市；87–109 仍为不可达雾区/山体。
+     由大祭坛封印门（portalOut）传送进入，乱葬岗返回门（portalIn）传回大祭坛。 */
+  demon: {
+    name: '妖域',
+    x0: 110,
+    sub: [
+      { name: '乱葬岗', x0: 110, x1: 125, mix: { lantern: 5, twin: 5 } },
+      { name: '纸坊', x0: 125, x1: 141, mix: { twin: 4, papermaster: 3, lantern: 1 } },
+      { name: '鬼市', x0: 141, x1: 159, mix: { lantern: 4, twin: 3, papermaster: 4 } }
+    ],
+    portalOut: { x: 80.5 * 32, y: 28.5 * 32 },     // 大祭坛封印门（进妖域）
+    portalIn: { x: 111.5 * 32, y: 31.5 * 32 },     // 乱葬岗入口返回门
+    returnTarget: { x: 82 * 32, y: 31.5 * 32 },    // 返回大祭坛落地
+    spawnTarget: 4
   },
 
   player: {
@@ -1045,6 +1066,58 @@ const CONFIG = {
     spawnT: 0.32
   },
 
+  /* 妖域小怪：灯笼鬼（漂浮远程，鬼火） */
+  lantern: {
+    name: '灯笼鬼',
+    hp: 1500,
+    radius: 13,
+    speed: 66,
+    keepMin: 150,
+    keepMax: 300,
+    windup: 0.6,
+    cdMin: 1.5,
+    cdMax: 2.4,
+    boltDmg: 110,
+    volley: 2,
+    spawnT: 0.32
+  },
+
+  /* 妖域小怪：双生纸人（成对近战，一只死另一只狂暴） */
+  twin: {
+    name: '双生纸人',
+    hp: 1100,
+    radius: 11,
+    dashSpeed: 360,
+    dashTime: 0.18,
+    warnTime: 0.40,
+    dashRecover: 0.4,
+    dashCdMin: 0.85,
+    dashCdMax: 1.5,
+    dashRange: 150,
+    touchDmg: 85,
+    enrageDmgMul: 1.5,
+    enrageSpeedMul: 1.35,
+    spawnT: 0.32
+  },
+
+  /* 妖域小怪：纸扎师（远程纸镖 + 召唤纸人） */
+  papermaster: {
+    name: '纸扎师',
+    hp: 2600,
+    radius: 15,
+    speed: 52,
+    keepMin: 170,
+    keepMax: 320,
+    dartWindup: 0.55,
+    dartDmg: 95,
+    dartCdMin: 1.3,
+    dartCdMax: 2.2,
+    summonCount: 2,
+    summonCd: 7,
+    summonWindup: 0.6,
+    spawnT: 0.32
+  },
+
   elite: {
     chance: 0.05, hpMul: 3, dmgMul: 1.35, speedMul: 1.05, scale: 1.3,
     affixes: [
@@ -1094,7 +1167,7 @@ const CONFIG = {
   dialogue: { triggerDist: 60, reuseCd: 8 },
 
   /* 交互按钮：靠近 NPC / 可交互物后按 E（或点「交」）才触发对话与语音 */
-  interact: { chief: 64, villager: 56, vendor: 78, blacksmith: 74, manual: 64, ancient: 92, grandpa: 72, foxSword: 68, foxAltar: 92, cooldown: 0.3 },
+  interact: { chief: 64, villager: 56, vendor: 78, blacksmith: 74, manual: 64, ancient: 92, grandpa: 72, foxSword: 68, foxAltar: 92, demonPortal: 92, cooldown: 0.3 },
 
   /* 村中锻造师：强化 / 升阶 / 打造装备只能找他 */
   blacksmith: { name: '锻造师' },
@@ -1200,6 +1273,46 @@ const CONFIG = {
     actCdMin: 0.35, actCdMax: 0.8
   },
 
+  /* 妖域 Boss 1：纸扎师·宗主（纸坊深处，独立于 this.boss/this.foxBoss） */
+  demonBoss: {
+    name: '纸扎师·宗主',
+    x: 133 * 32,
+    y: 31.5 * 32,
+    radius: 34,
+    introT: 0.8,
+    respawnTime: 180,
+    dmgPerLevel: 0.04,
+    barMul: 1.0,
+    bars: 2,
+    dartDmg: 90, dartCount: 6, dartSpread: 0.95, dartWindup: 0.7, dartRecover: 0.8, dartCdMin: 1.4, dartCdMax: 2.0,
+    summonCount: 3, summonCd: 9, summonWindup: 0.7,
+    bindDmg: 130, bindRadius: 120, bindWindup: 1.0, bindTime: 2.2, bindRecover: 0.9, bindCdMin: 6, bindCdMax: 9,
+    actCdMin: 0.5, actCdMax: 1.1,
+    p2CdMul: 0.78, p2DartCount: 9
+  },
+
+  /* 妖域 Boss 2：双生纸人·合体（鬼市隐藏，独立槽位；一只控制、一只输出，控制可躲） */
+  demonBoss2: {
+    name: '双生纸人·合体',
+    x: 150 * 32,
+    y: 31.5 * 32,
+    radius: 22,
+    introT: 0.7,
+    respawnTime: 180,
+    dmgPerLevel: 0.04,
+    barMul: 0.7,
+    bars: 2,
+    controllerBindWindup: 1.1,
+    controllerBindRange: 150,
+    controllerBindTime: 2.5,
+    controllerBindDmg: 60,
+    controllerCdMin: 5, controllerCdMax: 8,
+    attackerDashDmg: 160, attackerDash2Dmg: 220, attackerDashWindup: 0.7, attackerDashRange: 190,
+    attackerCdMin: 1.1, attackerCdMax: 2.0,
+    enrageDmgMul: 1.5, enrageSpeedMul: 1.3,
+    actCdMin: 0.4, actCdMax: 0.9
+  },
+
   ui: {
     minimap: { x: 62, y: 62, r: 34 },
     settings: { x: 62, y: 124, r: 14 },
@@ -1278,6 +1391,21 @@ const LOOT = {
     gold: { chance: 0.90, min: 20, max: 60 }, potion: { chance: 0.05, type: 'small' },
     elite: { expMul: 3, equipChance: 0.40, rarity: [20, 31, 32, 14, 3], gold: { chance: 1, min: 100, max: 200 }, potion: { chance: 0.20, type: 'small' } }
   },
+  lantern: {
+    exp: 110, equipChance: 0.09, rarity: [36, 34, 21, 7.5, 1.5],
+    gold: { chance: 1, min: 25, max: 70 }, potion: { chance: 0.06, type: 'small' },
+    elite: { expMul: 3, equipChance: 0.42, rarity: [20, 30, 32, 15, 3], gold: { chance: 1, min: 110, max: 220 }, potion: { chance: 0.22, type: 'small' } }
+  },
+  twin: {
+    exp: 100, equipChance: 0.08, rarity: [38, 35, 19, 6.5, 1.5],
+    gold: { chance: 0.90, min: 25, max: 70 }, potion: { chance: 0.05, type: 'small' },
+    elite: { expMul: 3, equipChance: 0.40, rarity: [22, 32, 31, 12, 3], gold: { chance: 1, min: 110, max: 220 }, potion: { chance: 0.20, type: 'small' } }
+  },
+  papermaster: {
+    exp: 180, equipChance: 0.13, rarity: [28, 32, 25, 11, 4],
+    gold: { chance: 1, min: 60, max: 120 }, potion: { chance: 0.08, type: 'small' },
+    elite: { expMul: 3, equipChance: 0.50, rarity: [16, 28, 32, 18, 6], gold: { chance: 1, min: 160, max: 320 }, potion: { chance: 0.25, type: 'small' } }
+  },
   elite: { expMul: 3, equipChance: 0.45, rarity: [30, 39, 24, 6, 1], gold: { chance: 1, min: 100, max: 200 }, potion: { chance: 0.20, type: 'small' } }
 };
 
@@ -1297,6 +1425,9 @@ const MATERIAL_DROP = {
   wisp: { stone: 0.06, blueprint: 0.03 },
   golem: { stone: 0.10, blueprint: 0.05 },
   fox: { stone: 0.07, blueprint: 0.035, elite: { stone: 0.20, blueprint: 0.10 } },
+  lantern: { stone: 0.08, blueprint: 0.04 },
+  twin: { stone: 0.08, blueprint: 0.04 },
+  papermaster: { stone: 0.15, blueprint: 0.07 },
   elite: { stone: 0.20, blueprint: 0.10 }
 };
 const MATERIAL_DEFS = {
@@ -2556,7 +2687,9 @@ const SaveManager = {
       flags: {
         metChief: false, questStage: 0, quest1Kills: 0, learnedDodge: false, bossDefeated: false, bossRespawnAt: 0,
         grandpaQuest: 0, grandpaKills: 0, grandpaSkill: '',
-        foxQuest: 0, foxBossRespawnAt: 0, foxToken: 0, foxFirstDrops: []
+        foxQuest: 0, foxBossRespawnAt: 0, foxToken: 0, foxFirstDrops: [],
+        demonBossDefeated: false, demonBossRespawnAt: 0,
+        demonBoss2Defeated: false, demonBoss2RespawnAt: 0
       },
       stats: { kills: 0, bestCombo: 0, deaths: 0, playTime: 0 },
       settings: { sound: true, music: true, voice: true, vibration: true, autoPotion: '30' },
@@ -2623,6 +2756,13 @@ const SaveManager = {
     data.flags.foxBossRespawnAt = Math.max(0, Math.floor(Number(data.flags.foxBossRespawnAt) || 0));
     if (data.flags.foxQuest < 3) data.flags.foxBossRespawnAt = 0;
     data.flags.foxToken = data.flags.foxToken ? 1 : 0;
+    // 妖域 Boss：旧档只补默认值（不升存档版本）
+    data.flags.demonBossDefeated = data.flags.demonBossDefeated ? 1 : 0;
+    data.flags.demonBossRespawnAt = Math.max(0, Math.floor(Number(data.flags.demonBossRespawnAt) || 0));
+    if (!data.flags.demonBossDefeated) data.flags.demonBossRespawnAt = 0;
+    data.flags.demonBoss2Defeated = data.flags.demonBoss2Defeated ? 1 : 0;
+    data.flags.demonBoss2RespawnAt = Math.max(0, Math.floor(Number(data.flags.demonBoss2RespawnAt) || 0));
+    if (!data.flags.demonBoss2Defeated) data.flags.demonBoss2RespawnAt = 0;
     data.flags.foxFirstDrops = Array.isArray(data.flags.foxFirstDrops) ? data.flags.foxFirstDrops.filter(function (d) {
       if (!d || typeof d !== 'object') return false;
       if (typeof d.x !== 'number' || !isFinite(d.x) || typeof d.y !== 'number' || !isFinite(d.y)) return false;
@@ -4118,6 +4258,103 @@ function drawManualSprite(ctx, p, game) {
   ctx.restore();
 }
 
+/* 妖域传送门：鬼门（大祭坛进 / 乱葬岗出） */
+function drawDemonPortalSprite(ctx, p, game) {
+  const t = (game && game.worldT) || 0;
+  const pulse = 0.5 + Math.sin(t * 2.2 + (p.seed || 0)) * 0.5;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.strokeStyle = 'rgba(150,120,210,0.75)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-20, 2); ctx.quadraticCurveTo(-20, -52, 0, -56);
+  ctx.quadraticCurveTo(20, -52, 20, 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(150,110,220,' + (0.30 + pulse * 0.25).toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.ellipse(0, -26, 14, 26, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(224,204,255,' + (0.45 + pulse * 0.4).toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.ellipse(0, -26, 5, 16, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(224,204,255,0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -44); ctx.lineTo(0, -10);
+  ctx.moveTo(-6, -36); ctx.lineTo(6, -36);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* 妖域墓碑（装饰） */
+function drawTombstoneSprite(ctx, p, game) {
+  const t = (game && game.worldT) || 0;
+  ctx.save();
+  ctx.translate(p.x, p.y + Math.sin(t * 0.9 + (p.seed || 0)) * 0.8);
+  ctx.fillStyle = '#2a2e33';
+  roundRect(ctx, -8, -18, 16, 20, 3);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(10,12,14,0.8)';
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, -8, -18, 16, 20, 3);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,120,210,0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, -14); ctx.lineTo(0, -5);
+  ctx.moveTo(-4, -11); ctx.lineTo(4, -11);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* 妖域 Boss 1 触发点：纸扎人（纸坊深处） */
+function drawPaperEffigySprite(ctx, p, game) {
+  const t = (game && game.worldT) || 0;
+  const bob = Math.sin(t * 1.6) * 2.5;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  ctx.fillStyle = '#4a3a52';
+  ctx.beginPath();
+  ctx.moveTo(0, -20); ctx.lineTo(15, 16); ctx.lineTo(-15, 16); ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20,14,32,0.8)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = '#e8e2d4';
+  ctx.beginPath(); ctx.arc(0, -14, 8, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,40,30,0.85)';
+  ctx.stroke();
+  ctx.fillStyle = '#c8372d';
+  ctx.beginPath(); ctx.moveTo(-6, -17); ctx.lineTo(0, -25); ctx.lineTo(6, -17); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2a1440';
+  ctx.beginPath(); ctx.arc(-3, -14, 1.8, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(3, -14, 1.8, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+/* 妖域 Boss 2 触发点：双生纸人符（鬼市） */
+function drawTwinDuoMarkerSprite(ctx, p, game) {
+  const t = (game && game.worldT) || 0;
+  const bob = Math.sin(t * 1.8) * 2;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  for (let s = -1; s <= 1; s += 2) {
+    const ox = s * 10;
+    ctx.fillStyle = '#e8e2d4';
+    roundRect(ctx, ox - 6, -12, 12, 16, 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,30,0.8)';
+    ctx.lineWidth = 1.3;
+    roundRect(ctx, ox - 6, -12, 12, 16, 2);
+    ctx.stroke();
+    ctx.fillStyle = s < 0 ? '#c8372d' : '#8a9aa8';
+    ctx.fillRect(ox - 2, -10, 4, 7);
+  }
+  ctx.restore();
+}
+
 /* ---------------- 世界 ---------------- */
 class World {
   constructor() {
@@ -4141,6 +4378,7 @@ class World {
     this.solids = [];
     this.spawns = [];
     this.bambooSpawns = [];
+    this.demonSpawns = [];
     this.glowSpots = [];
     this.groundCanvas = null;
     this.groundScale = 1.5;
@@ -4154,6 +4392,10 @@ class World {
     this.foxLamp = null;
     this.bigAltar = null;
     this.blacksmith = null;
+    this.demonPortalOut = null;
+    this.demonPortalIn = null;
+    this.demonBossAltar = null;
+    this.demonBoss2Altar = null;
     this.t = 0;
     this.generate();
     this.buildSpawns();
@@ -4164,6 +4406,7 @@ class World {
     });
     this.expandMap();
     this.buildBambooSpawns();
+    this.buildDemonSpawns();
   }
 
   idx(tx, ty) { return ty * this.tw + tx; }
@@ -4177,11 +4420,19 @@ class World {
     return dx * dx + dy * dy <= 1;
   }
 
-  /* 区域名：旧图（新手村/山林）→ 雾竹林 → 大祭坛 → 未开发雾区 */
+  /* 区域名：旧图（新手村/山林）→ 雾竹林 → 大祭坛 → 未开发雾区 → 妖域（子区名） */
   regionAt(x, y) {
     if (this.insideBarrier(x, y)) return '新手村';
     const B = CONFIG.bamboo;
+    const D = CONFIG.demon;
     const tx = x / this.tile;
+    if (D && tx >= D.x0) {
+      for (let i = 0; i < D.sub.length; i++) {
+        const s = D.sub[i];
+        if (tx >= s.x0 && tx < s.x1) return s.name;
+      }
+      return D.name;
+    }
     if (tx >= B.x0 && tx < B.x1) return B.name;
     if (tx >= B.x1 && tx < B.fogX) return B.altarName;
     if (tx >= B.fogX) return '未开发';
@@ -4692,6 +4943,71 @@ class World {
     this.glowSpots.push({ x: B.altar.x, y: B.altar.y, r: 220, color: 'rgba(229,66,50,0.10)' });
     const fogX = B.fogX * this.tile;
     this.glowSpots.push({ x: fogX + 120, y: 18 * this.tile, r: 420, color: 'rgba(126,160,170,0.045)' });
+
+    // === 妖域：传送门连接的下一片区域（x≥D.x0），与雾区隔山，旧图快照不受影响 ===
+    const D = CONFIG.demon;
+    for (let y = 0; y < th; y++) {
+      for (let x = D.x0; x < tw; x++) {
+        const i = y * tw + x;
+        let type = T.GRASS;
+        if (x >= tw - 2 || y < 2 || y >= th - 2) type = T.MOUNTAIN;
+        tiles[i] = type;
+        shade[i] = (R() * 3) | 0;
+      }
+    }
+    // 乱葬岗：入口土路 + 枯土坑；纸坊：石板广场；鬼市：石板街 + 中心祭台
+    fillRect(D.x0, 30, D.x0 + 2, 32, T.DIRT);
+    fillEllipse(117.5, 31.5, 5.5, 4.5, T.DIRT);
+    fillRect(127, 29, 139, 33, T.STONE);
+    fillRect(144, 29, 156, 33, T.STONE);
+    fillEllipse(150, 31.5, 3.2, 2.8, T.DIRT);
+
+    // 妖域传送门（大祭坛进 / 乱葬岗出）
+    this.demonPortalOut = this.addProp({
+      kind: 'demonPortal', x: D.portalOut.x, y: D.portalOut.y, dest: 'demon', seed: 61,
+      solid: { x: D.portalOut.x - 22, y: D.portalOut.y - 30, w: 44, h: 32 },
+      draw: drawDemonPortalSprite
+    });
+    this.demonPortalIn = this.addProp({
+      kind: 'demonPortal', x: D.portalIn.x, y: D.portalIn.y, dest: 'altar', seed: 62,
+      solid: { x: D.portalIn.x - 22, y: D.portalIn.y - 30, w: 44, h: 32 },
+      draw: drawDemonPortalSprite
+    });
+    // 乱葬岗墓碑（装饰，无碰撞）
+    const graves = [
+      { x: 114 * 32, y: 27 * 32 }, { x: 116 * 32, y: 33 * 32 },
+      { x: 119 * 32, y: 28.5 * 32 }, { x: 121 * 32, y: 34 * 32 },
+      { x: 115.5 * 32, y: 36 * 32 }, { x: 118 * 32, y: 25 * 32 }
+    ];
+    for (let i = 0; i < graves.length; i++) {
+      this.addProp({ kind: 'tombstone', x: graves[i].x, y: graves[i].y, seed: R() * 100, draw: drawTombstoneSprite });
+    }
+    // 鬼市灯笼（复用石灯，暖紫光）
+    const ghostLamps = [
+      { x: 146 * 32, y: 27 * 32 }, { x: 151 * 32, y: 34 * 32 }, { x: 154 * 32, y: 28 * 32 }
+    ];
+    for (let i = 0; i < ghostLamps.length; i++) {
+      const l = ghostLamps[i];
+      this.addProp({
+        kind: 'stonelantern', x: l.x, y: l.y, seed: 70 + i,
+        solid: { x: l.x - 8, y: l.y - 10, w: 16, h: 12 },
+        draw: drawStoneLanternSprite
+      });
+      this.glowSpots.push({ x: l.x, y: l.y - 20, r: 80, color: 'rgba(180,150,230,0.08)' });
+    }
+    // 妖域 Boss 触发点：纸坊纸扎人 / 鬼市双生符
+    this.demonBossAltar = this.addProp({
+      kind: 'paperEffigy', x: CONFIG.demonBoss.x, y: CONFIG.demonBoss.y, seed: 81,
+      solid: { x: CONFIG.demonBoss.x - 16, y: CONFIG.demonBoss.y - 26, w: 32, h: 30 },
+      draw: drawPaperEffigySprite
+    });
+    this.demonBoss2Altar = this.addProp({
+      kind: 'twinDuo', x: CONFIG.demonBoss2.x, y: CONFIG.demonBoss2.y, seed: 82,
+      solid: { x: CONFIG.demonBoss2.x - 24, y: CONFIG.demonBoss2.y - 16, w: 48, h: 20 },
+      draw: drawTwinDuoMarkerSprite
+    });
+    // 妖域氛围光
+    this.glowSpots.push({ x: D.portalIn.x, y: D.portalIn.y, r: 200, color: 'rgba(150,110,220,0.09)' });
   }
 
   buildBambooSpawns() {
@@ -4708,6 +5024,21 @@ class World {
       }
     }
     this.bambooSpawns = list;
+  }
+
+  buildDemonSpawns() {
+    const list = [];
+    const D = CONFIG.demon;
+    for (let ty = 2; ty <= 38; ty++) {
+      for (let tx = D.x0; tx < this.tw - 2; tx++) {
+        if (this.tileSolid(tx, ty)) continue;
+        const x = tx * this.tile + 16;
+        const y = ty * this.tile + 20;
+        if (this.solidRect(x - 14, y - 14, x + 14, y + 6)) continue;
+        list.push({ x: x, y: y });
+      }
+    }
+    this.demonSpawns = list;
   }
 
   /* ---------------- 渲染 ---------------- */
@@ -4870,6 +5201,8 @@ class World {
   /* 未开发雾区：只覆盖 x≥fogX 的右侧；lowFx 下保持静态薄一些 */
   drawFog(ctx, camX, camY, vw, vh, lowFx) {
     const fx = CONFIG.bamboo.fogX * this.tile;
+    const D = CONFIG.demon;
+    const fogEnd = D ? D.x0 * this.tile : this.w;   // 雾区只盖到妖域西墙，不再覆盖妖域
     const right = camX + vw / 2;
     const left = camX - vw / 2;
     const bx0 = CONFIG.bamboo.x0 * this.tile, bx1 = CONFIG.bamboo.x1 * this.tile;
@@ -4900,7 +5233,7 @@ class World {
     ctx.fillStyle = grad;
     ctx.fillRect(fx - 70, top, 180, bottom - top);
     ctx.fillStyle = 'rgba(150,176,172,0.82)';
-    ctx.fillRect(fx + 110, top, Math.max(0, this.w - (fx + 110)), bottom - top);
+    ctx.fillRect(fx + 110, top, Math.max(0, fogEnd - (fx + 110)), bottom - top);
     if (!lowFx) {
       const t = this.t || 0;
       for (let i = 0; i < 5; i++) {
@@ -4913,6 +5246,25 @@ class World {
       }
     }
     ctx.restore();
+
+    // 妖域暗紫雾：只覆盖妖域（x≥D.x0），与雾区青灰雾区分
+    if (D && right > D.x0 * this.tile && left < this.w) {
+      const t = this.t || 0;
+      ctx.save();
+      ctx.fillStyle = 'rgba(20,14,32,0.20)';
+      ctx.fillRect(D.x0 * this.tile, top, this.w - D.x0 * this.tile, bottom - top);
+      if (!lowFx) {
+        for (let i = 0; i < 5; i++) {
+          const x = D.x0 * this.tile + 40 + Math.sin(t * 0.14 + i * 1.9) * 60 + i * 46;
+          const y = camY - vh / 2 + ((i * 79 + t * 7) % Math.max(1, vh));
+          ctx.fillStyle = 'rgba(150,110,220,' + (0.05 + 0.03 * Math.sin(t * 0.5 + i)).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.ellipse(x, y, 66 + i * 14, 22 + i * 5, 0.1 + i * 0.06, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
   }
 
   drawTile(ctx, tx, ty) {
@@ -5705,6 +6057,20 @@ class Player {
         if (score < bestScore) { bestScore = score; best = ang; }
       }
     }
+    const demonBosses = [g.demonBoss, g.demonBoss2];
+    for (let i = 0; i < demonBosses.length; i++) {
+      const db = demonBosses[i];
+      if (db && db.active && db.introT <= 0 && !db.dead) {
+        const dx = db.x - this.x, dy = db.y - this.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= range + db.radius) {
+          const ang = Math.atan2(dy, dx);
+          const diff = Math.abs(angleDiff(this.face, ang));
+          const score = d + (diff > 1.0 ? 110 : 0) - (diff < 0.5 ? 30 : 0);
+          if (score < bestScore) { bestScore = score; best = ang; }
+        }
+      }
+    }
     return best === null ? this.face : best;
   }
 
@@ -5779,6 +6145,28 @@ class Player {
           dmg = Math.max(CONFIG.player.damageMin, Math.round(dmg));
           const res = foxBoss.hurt(dmg, fang, g, crit) || { died: false, dealt: dmg, reduced: false };
           g.onHit(foxBoss, step, a.idx, fang, res, crit);
+        }
+      }
+    }
+    // Boss（妖域：纸扎师·宗主 / 双生纸人·合体，独立槽位）
+    const demonBosses = [g.demonBoss, g.demonBoss2];
+    for (let bi = 0; bi < demonBosses.length; bi++) {
+      const db = demonBosses[bi];
+      if (db && db.active && db.introT <= 0 && !db.dead && !a.hitSet.has(db)) {
+        const bdx = db.x - this.x, bdy = db.y - this.y;
+        const bd = Math.hypot(bdx, bdy);
+        if (bd <= reach + db.radius) {
+          const bang = Math.atan2(bdy, bdx);
+          if (bd <= 14 || Math.abs(angleDiff(a.face, bang)) <= halfArc) {
+            a.hitSet.add(db);
+            let dmg = atk * step.mult;
+            const crit = Math.random() < critChance;
+            if (crit) dmg *= critMul;
+            if (useWind()) dmg *= CONFIG.feel.windMul;
+            dmg = Math.max(CONFIG.player.damageMin, Math.round(dmg));
+            const res = db.hurt(dmg, bang, g, crit) || { died: false, dealt: dmg, reduced: false };
+            g.onHit(db, step, a.idx, bang, res, crit);
+          }
         }
       }
     }
@@ -7022,14 +7410,14 @@ class Bolt {
   constructor(x, y, angle, dmg, style) {
     this.style = style || 'paper';
     const spd = this.style === 'seed' ? CONFIG.boss.seedSpeed :
-      (this.style === 'foxfire' ? 170 : CONFIG.wisp.boltSpeed);
+      (this.style === 'foxfire' ? 170 : (this.style === 'ghostfire' ? 150 : CONFIG.wisp.boltSpeed));
     this.x = x;
     this.y = y;
     this.vx = Math.cos(angle) * spd;
     this.vy = Math.sin(angle) * spd;
-    this.r = this.style === 'seed' ? 6 : (this.style === 'foxfire' ? 6 : CONFIG.wisp.boltRadius);
+    this.r = this.style === 'seed' ? 6 : (this.style === 'foxfire' ? 6 : (this.style === 'ghostfire' ? 7 : CONFIG.wisp.boltRadius));
     this.dmg = dmg;
-    this.life = this.style === 'seed' ? 4 : (this.style === 'foxfire' ? 3.2 : CONFIG.wisp.boltLife);
+    this.life = this.style === 'seed' ? 4 : (this.style === 'foxfire' ? 3.2 : (this.style === 'ghostfire' ? 3.5 : CONFIG.wisp.boltLife));
     this.dead = false;
     this.t = 0;
   }
@@ -7117,6 +7505,30 @@ class Bolt {
       ctx.restore();
       return;
     }
+    if (this.style === 'ghostfire') {
+      const ang = Math.atan2(this.vy, this.vx);
+      ctx.fillStyle = 'rgba(150,110,220,' + (0.30 * pulse).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(150,110,220,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-13, 0, 15, 4, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#e8dcff';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7, 5.5, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#c48bff';
+      ctx.beginPath();
+      ctx.ellipse(1, 0, 4, 3.2, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = 'rgba(229,82,63,' + (0.35 * pulse).toFixed(2) + ')';
     ctx.beginPath();
     ctx.arc(0, 0, 11, 0, TAU);
@@ -7132,6 +7544,452 @@ class Bolt {
     ctx.moveTo(0, -5); ctx.lineTo(0, 5);
     ctx.stroke();
     ctx.restore();
+    ctx.restore();
+  }
+}
+
+/* ---------------- 灯笼鬼（妖域漂浮远程，鬼火） ---------------- */
+class LanternGhost {
+  constructor(x, y, elite, affix) {
+    const C = CONFIG.lantern;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
+    this.type = 'lantern';
+    this.x = x; this.y = y;
+    this.vx = 0; this.vy = 0;
+    this.elite = !!elite;
+    this.affix = this.elite ? (affix || null) : null;
+    const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
+    this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
+    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
+    this.maxHp = this.hp;
+    this.radius = C.radius * (this.elite ? CONFIG.elite.scale : 1);
+    this.dead = false;
+    this.spawnT = C.spawnT;
+    this.hurtT = 0;
+    this.windup = 0;
+    this.aimDir = 0;
+    this.cd = rand(0.9, 1.7);
+    this.t = rand(0, 9);
+    this.bob = rand(0, TAU);
+    this.sortY = y;
+  }
+
+  move(dt, g, nx, ny) {
+    const w = g.world;
+    if (!w.solidRect(nx - 8, ny - 8, nx + 8, ny + 8)) this.x = nx;
+    if (!w.solidRect(this.x - 8, ny - 8, this.x + 8, ny + 8)) this.y = ny;
+  }
+
+  update(dt, g) {
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.sortY = this.y;
+    if (this.spawnT > 0) { this.spawnT -= dt; return; }
+    const p = g.player;
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const C = CONFIG.lantern;
+
+    if (this.windup > 0) {
+      this.windup -= dt;
+      this.vx = damp(this.vx, 0, 8, dt);
+      this.vy = damp(this.vy, 0, 8, dt);
+      if (this.windup <= 0) {
+        const a = this.aimDir;
+        const volley = this.elite ? C.volley + 1 : C.volley;
+        for (let i = 0; i < volley; i++) {
+          const off = (i - (volley - 1) / 2) * 0.14;
+          g.spawnBolt(this.x, this.y - 6, a + off, C.boltDmg * this.dmgMul, 'ghostfire');
+        }
+        g.sfx('wispShoot');
+        this.cd = rand(C.cdMin, C.cdMax);
+      }
+    } else {
+      let want = 0;
+      if (d < C.keepMin) want = -1;
+      else if (d > C.keepMax) want = 1;
+      const ax = want === 0 ? -dy / d : (dx / d) * want;
+      const ay = want === 0 ? dx / d : (dy / d) * want;
+      const sp = C.speed * this.speedMul;
+      this.vx = damp(this.vx, ax * sp, 4, dt);
+      this.vy = damp(this.vy, ay * sp, 4, dt);
+      this.cd -= dt;
+      if (this.cd <= 0 && d < 360) {
+        this.aimDir = Math.atan2(p.y - (this.y - 6), p.x - this.x);
+        this.windup = C.windup;
+        g.sfx('wispCast');
+      }
+    }
+    this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+  }
+
+  hurt(dmg, angle, g) {
+    if (this.dead || this.spawnT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.12;
+    if (this.hp <= 0) { this.dead = true; g.onEnemyKilled(this, angle); return { died: true, dealt: dmg, reduced: false }; }
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  draw(ctx, g) {
+    const t = g.worldT;
+    const bob = Math.sin(t * 2.0 + this.bob) * 5;
+    const s = this.radius;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / CONFIG.lantern.spawnT, 0.1, 1) : 1;
+    const yDraw = this.y - 16 + bob;
+    if (this.windup > 0) {
+      const k = clamp(1 - this.windup / CONFIG.lantern.windup, 0, 1);
+      ctx.save();
+      ctx.translate(this.x, this.y - 6);
+      ctx.rotate(this.aimDir);
+      ctx.strokeStyle = 'rgba(150,110,220,' + (0.28 + 0.28 * k).toFixed(2) + ')';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(200, 0); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(this.x, yDraw);
+    ctx.scale(spawn, spawn);
+    ctx.strokeStyle = '#3a2c1e';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 18); ctx.stroke();
+    ctx.strokeStyle = '#4a3a24';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-6, -14); ctx.lineTo(6, -14); ctx.stroke();
+    const glow = 0.5 + Math.sin(t * 3 + this.bob) * 0.5;
+    ctx.fillStyle = 'rgba(150,110,220,' + (0.35 + glow * 0.3).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(0, -4, s * 0.9, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#d8c8f0';
+    ctx.beginPath(); ctx.ellipse(0, -4, s * 0.55, s * 0.55, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#8a6ad8';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, -4, s * 0.9, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#2a1440';
+    ctx.beginPath(); ctx.arc(-3, -6, 1.8, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(3, -6, 1.8, 0, TAU); ctx.fill();
+    if (hpFrac < 0.67) {
+      ctx.strokeStyle = 'rgba(20,14,32,0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-5, -2); ctx.lineTo(2, 0); ctx.moveTo(1, 1); ctx.lineTo(-4, 3); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* ---------------- 双生纸人（妖域成对近战，狂暴） ---------------- */
+class TwinPaper {
+  constructor(x, y, elite, affix) {
+    const C = CONFIG.twin;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
+    this.type = 'twin';
+    this.x = x; this.y = y;
+    this.vx = 0; this.vy = 0;
+    this.elite = !!elite;
+    this.affix = this.elite ? (affix || null) : null;
+    const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
+    this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
+    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
+    this.maxHp = this.hp;
+    this.radius = C.radius * (this.elite ? CONFIG.elite.scale : 1);
+    this.dead = false;
+    this.spawnT = C.spawnT;
+    this.hurtT = 0;
+    this.atkPhase = 'idle';
+    this.atkT = 0;
+    this.atkCd = rand(0.5, 1.2);
+    this.atkDir = 0;
+    this.atkHit = false;
+    this.squash = 0;
+    this.t = rand(0, 9);
+    this.face = rand(0, TAU);
+    this.enraged = false;
+    this.sibling = null;
+    this.sortY = y;
+  }
+
+  enrage() {
+    if (this.enraged) return;
+    this.enraged = true;
+    this.dmgMul *= CONFIG.twin.enrageDmgMul;
+    this.speedMul *= CONFIG.twin.enrageSpeedMul;
+    this.radius *= 1.08;
+    this.atkCd = Math.min(this.atkCd, 0.4);
+  }
+
+  move(dt, g, nx, ny) {
+    const w = g.world;
+    if (!w.solidRect(nx - this.radius * 0.7, ny - this.radius * 0.5, nx + this.radius * 0.7, ny + this.radius * 0.5)) this.x = nx;
+    else this.vx = 0;
+    if (!w.solidRect(this.x - this.radius * 0.7, ny - this.radius * 0.5, this.x + this.radius * 0.7, ny + this.radius * 0.5)) this.y = ny;
+    else this.vy = 0;
+  }
+
+  update(dt, g) {
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.sortY = this.y;
+    if (this.spawnT > 0) { this.spawnT -= dt; return; }
+    const C = CONFIG.twin;
+    const p = g.player;
+    this.atkCd = Math.max(0, this.atkCd - dt);
+    if (this.atkPhase === 'warn') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 14, dt);
+      this.vy = damp(this.vy, 0, 14, dt);
+      this.squash = damp(this.squash, -0.35, 10, dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'dash';
+        this.atkT = C.dashTime;
+        this.atkHit = false;
+        this.vx = Math.cos(this.atkDir) * C.dashSpeed * this.speedMul;
+        this.vy = Math.sin(this.atkDir) * C.dashSpeed * this.speedMul;
+        this.squash = 0.7;
+        g.sfx('impDash');
+      }
+      return;
+    }
+    if (this.atkPhase === 'dash') {
+      this.atkT -= dt;
+      if (!this.atkHit && p.hp > 0) {
+        const rr = this.radius + p.radius - 2;
+        if (dist2(this.x, this.y, p.x, p.y) < rr * rr) {
+          this.atkHit = true;
+          g.hurtPlayer(C.touchDmg * this.dmgMul, this.x, this.y);
+        }
+      }
+      this.squash = damp(this.squash, 0, 10, dt);
+      this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'recover';
+        this.atkT = C.dashRecover;
+        this.vx = 0; this.vy = 0;
+      }
+      return;
+    }
+    if (this.atkPhase === 'recover') {
+      this.atkT -= dt;
+      this.vx = damp(this.vx, 0, 12, dt);
+      this.vy = damp(this.vy, 0, 12, dt);
+      this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+      if (this.atkT <= 0) {
+        this.atkPhase = 'idle';
+        this.atkCd = rand(C.dashCdMin, C.dashCdMax);
+      }
+      return;
+    }
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const sp = 96 * this.speedMul;
+    this.vx = damp(this.vx, dx / d * sp, 4, dt);
+    this.vy = damp(this.vy, dy / d * sp, 4, dt);
+    this.face = Math.atan2(dy, dx);
+    this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+    if (this.atkCd <= 0 && d <= C.dashRange && p.hp > 0) {
+      this.atkPhase = 'warn';
+      this.atkT = C.warnTime;
+      this.atkDir = Math.atan2(dy, dx);
+      this.face = this.atkDir;
+      this.vx = 0; this.vy = 0;
+      this.atkHit = false;
+      this.squash = 0;
+      g.sfx('impWarn');
+    }
+  }
+
+  hurt(dmg, angle, g) {
+    if (this.dead || this.spawnT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.12;
+    if (this.hp <= 0) { this.dead = true; g.onEnemyKilled(this, angle); return { died: true, dealt: dmg, reduced: false }; }
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  draw(ctx, g) {
+    const t = g.worldT;
+    const s = this.radius;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / CONFIG.twin.spawnT, 0.1, 1) : 1;
+    const yDraw = this.y;
+    if (this.atkPhase === 'warn') {
+      const k = clamp(1 - this.atkT / CONFIG.twin.warnTime, 0, 1);
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.atkDir);
+      ctx.strokeStyle = 'rgba(255,118,92,' + (0.28 + 0.28 * k).toFixed(2) + ')';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(150, 0); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(this.x, yDraw);
+    ctx.scale(spawn * (this.squash || 1), spawn);
+    ctx.fillStyle = this.enraged ? '#d8c6c0' : '#e8e2d4';
+    roundRect(ctx, -s * 0.8, -s * 1.4, s * 1.6, s * 1.6, 3);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,30,0.85)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, -s * 0.8, -s * 1.4, s * 1.6, s * 1.6, 3);
+    ctx.stroke();
+    ctx.fillStyle = '#c8372d';
+    ctx.fillRect(-2.5, -s * 1.2, 5, 9);
+    ctx.fillStyle = this.enraged ? '#c8372d' : '#3a2c1e';
+    ctx.beginPath(); ctx.arc(-3.5, -s * 0.5, 2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(3.5, -s * 0.5, 2, 0, TAU); ctx.fill();
+    if (hpFrac < 0.67) {
+      ctx.strokeStyle = 'rgba(60,40,30,0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(0, 3); ctx.moveTo(1, -2); ctx.lineTo(4, 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* ---------------- 纸扎师（妖域远程纸镖 + 召唤纸人） ---------------- */
+class PaperMaster {
+  constructor(x, y, elite, affix) {
+    const C = CONFIG.papermaster;
+    const M = CONFIG.mob || { hpMul: 1, dmgMul: 1 };
+    this.type = 'papermaster';
+    this.x = x; this.y = y;
+    this.vx = 0; this.vy = 0;
+    this.elite = !!elite;
+    this.affix = this.elite ? (affix || null) : null;
+    const aff = this.affix ? _ELITE_AFFIX_MAP[this.affix] : null;
+    this.dmgMul = (this.elite ? CONFIG.elite.dmgMul : 1) * (aff && aff.dmg ? 1 + aff.dmg : 1) * M.dmgMul;
+    this.speedMul = (this.elite ? CONFIG.elite.speedMul : 1) * (aff && aff.speed ? 1 + aff.speed : 1);
+    this.hp = C.hp * (this.elite ? CONFIG.elite.hpMul : 1) * (aff && aff.hp ? 1 + aff.hp : 1) * M.hpMul;
+    this.maxHp = this.hp;
+    this.radius = C.radius * (this.elite ? CONFIG.elite.scale : 1);
+    this.dead = false;
+    this.spawnT = C.spawnT;
+    this.hurtT = 0;
+    this.phase = 'idle';
+    this.t2 = 0;
+    this.aimDir = 0;
+    this.dartCd = rand(C.dartCdMin, C.dartCdMax);
+    this.summonCd = C.summonCd;
+    this.t = rand(0, 9);
+    this.sortY = y;
+  }
+
+  move(dt, g, nx, ny) {
+    const w = g.world;
+    if (!w.solidRect(nx - 9, ny - 9, nx + 9, ny + 9)) this.x = nx;
+    if (!w.solidRect(this.x - 9, ny - 9, this.x + 9, ny + 9)) this.y = ny;
+  }
+
+  summonMinions(g) {
+    const C = CONFIG.papermaster;
+    for (let i = 0; i < C.summonCount; i++) {
+      const a = Math.random() * TAU;
+      const m = new Imp(this.x + Math.cos(a) * 34, this.y + Math.sin(a) * 34, false, null);
+      m.summonedBy = 'papermaster';
+      m.weak = true;
+      m.dmgMul *= 0.55;
+      m.maxHp = Math.round(m.maxHp * 0.5);
+      m.hp = m.maxHp;
+      m.spawnT = 0.1;
+      g.enemies.push(m);
+      g.spawnInkBurst(m.x, m.y, 4, false);
+    }
+    g.sfx('wispCast');
+  }
+
+  update(dt, g) {
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.sortY = this.y;
+    if (this.spawnT > 0) { this.spawnT -= dt; return; }
+    const p = g.player;
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const C = CONFIG.papermaster;
+
+    if (this.phase === 'cast') {
+      this.t2 -= dt;
+      this.vx = damp(this.vx, 0, 8, dt);
+      this.vy = damp(this.vy, 0, 8, dt);
+      if (this.t2 <= 0) { this.phase = 'idle'; this.summonCd = C.summonCd; }
+    } else {
+      let want = 0;
+      if (d < C.keepMin) want = -1;
+      else if (d > C.keepMax) want = 1;
+      const ax = want === 0 ? -dy / d : (dx / d) * want;
+      const ay = want === 0 ? dx / d : (dy / d) * want;
+      const sp = C.speed * this.speedMul;
+      this.vx = damp(this.vx, ax * sp, 4, dt);
+      this.vy = damp(this.vy, ay * sp, 4, dt);
+      this.dartCd -= dt;
+      if (this.dartCd <= 0 && d < 380) {
+        this.aimDir = Math.atan2(p.y - (this.y - 6), p.x - this.x);
+        g.spawnBolt(this.x, this.y - 6, this.aimDir, C.dartDmg * this.dmgMul, 'paper');
+        g.sfx('wispShoot');
+        this.dartCd = rand(C.dartCdMin, C.dartCdMax);
+      }
+      this.summonCd -= dt;
+      if (this.summonCd <= 0 && d < 340) {
+        this.phase = 'cast';
+        this.t2 = C.summonWindup;
+        this.summonMinions(g);
+      }
+    }
+    this.move(dt, g, this.x + this.vx * dt, this.y + this.vy * dt);
+  }
+
+  hurt(dmg, angle, g) {
+    if (this.dead || this.spawnT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.12;
+    if (this.hp <= 0) { this.dead = true; g.onEnemyKilled(this, angle); return { died: true, dealt: dmg, reduced: false }; }
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  draw(ctx, g) {
+    const t = g.worldT;
+    const s = this.radius;
+    const hpFrac = clamp(this.maxHp > 0 ? this.hp / this.maxHp : 1, 0, 1);
+    const spawn = this.spawnT > 0 ? clamp(1 - this.spawnT / CONFIG.papermaster.spawnT, 0.1, 1) : 1;
+    if (this.phase === 'cast') {
+      const k = clamp(1 - this.t2 / CONFIG.papermaster.summonWindup, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(229,82,63,' + (0.3 + 0.3 * k).toFixed(2) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(this.x, this.y, s + 6 + k * 8, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(spawn, spawn);
+    ctx.fillStyle = '#4a3a52';
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 1.3); ctx.lineTo(s * 1.0, s * 1.0); ctx.lineTo(-s * 1.0, s * 1.0); ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,14,32,0.8)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#e8e2d4';
+    ctx.beginPath(); ctx.arc(0, -s * 1.0, s * 0.55, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,30,0.85)';
+    ctx.stroke();
+    ctx.fillStyle = '#c8372d';
+    ctx.beginPath(); ctx.moveTo(-s * 0.7, -s * 1.15); ctx.lineTo(0, -s * 1.7); ctx.lineTo(s * 0.7, -s * 1.15); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2a1440';
+    ctx.beginPath(); ctx.arc(-2.5, -s * 1.0, 1.7, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(2.5, -s * 1.0, 1.7, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e8d9a8';
+    ctx.fillRect(s * 0.7, -s * 0.4, 7, 11);
+    if (hpFrac < 0.67) {
+      ctx.strokeStyle = 'rgba(20,14,32,0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(2, 3); ctx.moveTo(1, -3); ctx.lineTo(4, 1); ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -8787,6 +9645,469 @@ class FoxBoss {
   }
 }
 
+/* ---------------- 妖域 Boss 1：纸扎师·宗主（纸坊深处） ---------------- */
+class PaperMasterBoss {
+  constructor(x, y, level) {
+    const C = CONFIG.demonBoss, TB = CONFIG.boss;
+    this.type = 'boss';
+    this.kind = 'demonBoss';
+    this.name = C.name;
+    this.x = x;
+    this.y = y;
+    this.radius = C.radius;
+    this.level = Math.max(1, level || 1);
+    const baseHp = Math.round(TB.hp * (1 + TB.hpPerLevel * (this.level - 1)));
+    const treeTotal = Math.round(baseHp * (TB.hpTotalMul || 2) * (TB.hpMul || 1));
+    this.barMax = Math.round(treeTotal * (C.barMul || 1));
+    this.bar = 1;
+    this.bars = C.bars || 2;
+    this.maxHp = this.barMax;
+    this.hp = this.barMax;
+    this.totalMaxHp = this.barMax * this.bars;
+    this.phaseMaxHp = [];
+    for (let i = 0; i < this.bars; i++) this.phaseMaxHp.push(this.barMax);
+    this.dmgMul = (1 + (C.dmgPerLevel || 0) * (this.level - 1)) * (TB.dmgMul || 1);
+    this.dead = false;
+    this.active = true;
+    this.returning = false;
+    this.introT = C.introT;
+    this.state = 'idle';
+    this.stateT = 0;
+    this.attackKind = null;
+    this.windupTotal = 1;
+    this.aim = 0;
+    this.face = 0;
+    this.dartCd = rand(C.dartCdMin, C.dartCdMax);
+    this.summonCd = C.summonCd;
+    this.bindCd = rand(C.bindCdMin, C.bindCdMax);
+    this.hurtT = 0;
+    this.t = rand(0, 9);
+    this.homeX = x;
+    this.homeY = y;
+    this.sortY = y;
+  }
+
+  stageLabel() { return this.bar === 1 ? '纸术' : '纸葬'; }
+  isFast() { return this.bar >= 2; }
+
+  hurt(dmg, angle, g, crit) {
+    if (this.dead || this.introT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.1;
+    if (this.hp <= 0) {
+      if (this.bar < this.bars) {
+        this.advanceBar(g);
+        return { died: false, dealt: dmg, reduced: false };
+      }
+      this.dead = true;
+      if (g && g.onDemonBossKilled) g.onDemonBossKilled(this, angle);
+      return { died: true, dealt: dmg, reduced: false };
+    }
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  advanceBar(g) {
+    if (this.bar >= this.bars) return false;
+    this.bar++;
+    this.maxHp = this.barMax;
+    this.hp = this.barMax;
+    this.state = 'transition';
+    this.stateT = 0.7;
+    this.attackKind = null;
+    this.dartCd = Math.max(this.dartCd, 1);
+    this.summonCd = Math.max(this.summonCd, 2);
+    this.bindCd = Math.max(this.bindCd, 2);
+    if (g) {
+      g.spawnImpact(this.x, this.y, 0, 150, '#c48bff');
+      g.shake(12, 0.5);
+      g.sfx('golemWind');
+    }
+    return true;
+  }
+
+  moveBoss(g, nx, ny) {
+    const w = g.world;
+    const rx = this.radius * 0.7, ry = this.radius * 0.4;
+    if (!w.solidRect(nx - rx, this.y - ry, nx + rx, this.y + ry)) this.x = nx;
+    if (!w.solidRect(this.x - rx, ny - ry, this.x + rx, ny + ry)) this.y = ny;
+  }
+
+  beginReturn(g) { this.returning = true; this.state = 'idle'; this.attackKind = null; this.stateT = 0; }
+  reengage(g) { this.returning = false; this.state = 'idle'; this.attackKind = null; this.stateT = 0; this.introT = 0; }
+
+  update(dt, g) {
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.sortY = this.y;
+    if (this.introT > 0) { this.introT -= dt; return; }
+    const C = CONFIG.demonBoss;
+    const p = g.player;
+    const fast = this.isFast();
+    const cdMul = fast ? C.p2CdMul : 1;
+
+    if (this.state === 'transition') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) this.state = 'idle';
+      return;
+    }
+
+    if (this.attackKind === 'darts') {
+      this.stateT -= dt;
+      this.face = this.aim;
+      if (this.stateT <= 0) {
+        const n = fast ? C.p2DartCount : C.dartCount;
+        const base = Math.atan2(p.y - this.y, p.x - this.x);
+        for (let i = 0; i < n; i++) {
+          const off = (i - (n - 1) / 2) * (C.dartSpread / Math.max(1, n - 1));
+          g.spawnBolt(this.x, this.y - 8, base + off, C.dartDmg * this.dmgMul, 'paper');
+        }
+        g.sfx('wispShoot');
+        this.state = 'recover'; this.stateT = C.dartRecover; this.attackKind = 'darts';
+      }
+    } else if (this.attackKind === 'summon') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) {
+        for (let i = 0; i < C.summonCount; i++) {
+          const a = Math.random() * TAU;
+          const m = new Imp(this.x + Math.cos(a) * 50, this.y + Math.sin(a) * 50, false, null);
+          m.summonedBy = 'demonBoss';
+          m.weak = true;
+          m.dmgMul *= 0.6;
+          m.maxHp = Math.round(m.maxHp * 0.5);
+          m.hp = m.maxHp;
+          m.spawnT = 0.1;
+          g.enemies.push(m);
+        }
+        g.sfx('wispCast');
+        this.state = 'recover'; this.stateT = C.dartRecover; this.attackKind = 'summon';
+      }
+    } else if (this.attackKind === 'bind') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) {
+        const d = Math.hypot(p.x - this.x, p.y - this.y);
+        if (d <= C.bindRadius) {
+          g.hurtPlayer(C.bindDmg * this.dmgMul, this.x, this.y, { type: 'bind', time: C.bindTime });
+        }
+        g.sfx('golemWind');
+        this.state = 'recover'; this.stateT = C.bindRecover; this.attackKind = 'bind';
+      }
+    } else if (this.state === 'recover') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) this.state = 'idle';
+    } else {
+      // idle：缓慢漂移 + 选招
+      this.dartCd -= dt;
+      this.summonCd -= dt;
+      this.bindCd -= dt;
+      const dx = p.x - this.x, dy = p.y - this.y;
+      const d = Math.hypot(dx, dy) || 1;
+      this.face = Math.atan2(dy, dx);
+      const sp = 34 * (fast ? 1.25 : 1);
+      this.moveBoss(g, this.x + Math.cos(this.face) * sp * dt, this.y + Math.sin(this.face) * sp * dt);
+      if (p.hp <= 0) return;
+      if (this.bindCd <= 0 && d < C.bindRadius + 60) {
+        this.attackKind = 'bind'; this.stateT = C.bindWindup; this.bindCd = rand(C.bindCdMin, C.bindCdMax);
+      } else if (this.summonCd <= 0) {
+        this.attackKind = 'summon'; this.stateT = C.summonWindup; this.summonCd = C.summonCd;
+      } else if (this.dartCd <= 0 && d < 420) {
+        this.attackKind = 'darts'; this.stateT = C.dartWindup; this.aim = this.face; this.dartCd = rand(C.dartCdMin, C.dartCdMax);
+      }
+    }
+  }
+
+  draw(ctx, g) {
+    const t = g.worldT;
+    const s = this.radius;
+    const fast = this.isFast();
+    // 预警圈（bind）
+    if (this.attackKind === 'bind') {
+      const C = CONFIG.demonBoss;
+      const k = clamp(1 - this.stateT / C.bindWindup, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,140,80,' + (0.25 + 0.3 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(this.x, this.y, C.bindRadius, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    if (this.introT > 0) ctx.globalAlpha = clamp(1 - this.introT / Math.max(0.01, CONFIG.demonBoss.introT), 0.15, 1);
+    // 长袍
+    const robe = fast ? '#5a3a6a' : '#4a3a52';
+    ctx.fillStyle = robe;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 1.5); ctx.lineTo(s * 1.1, s * 1.1); ctx.lineTo(-s * 1.1, s * 1.1); ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,14,32,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // 头
+    ctx.fillStyle = '#e8e2d4';
+    ctx.beginPath(); ctx.arc(0, -s * 1.2, s * 0.62, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,30,0.9)';
+    ctx.stroke();
+    // 符帽
+    ctx.fillStyle = '#c8372d';
+    ctx.beginPath(); ctx.moveTo(-s * 0.8, -s * 1.4); ctx.lineTo(0, -s * 2.0); ctx.lineTo(s * 0.8, -s * 1.4); ctx.closePath(); ctx.fill();
+    // 眼
+    ctx.fillStyle = '#2a1440';
+    ctx.beginPath(); ctx.arc(-3.5, -s * 1.2, 2.4, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(3.5, -s * 1.2, 2.4, 0, TAU); ctx.fill();
+    // 飘带
+    for (let i = 0; i < 3; i++) {
+      const sw = Math.sin(t * 2.4 + i * 2) * 6;
+      ctx.strokeStyle = 'rgba(200,170,230,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo((i - 1) * s * 0.5, -s * 0.2);
+      ctx.quadraticCurveTo((i - 1) * s * 0.8 + sw, s * 0.3, (i - 1) * s * 0.6 + sw * 1.4, s * 1.0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* ---------------- 妖域 Boss 2：双生纸人·合体（鬼市隐藏；一只控制一只打） ---------------- */
+class TwinDuoBoss {
+  constructor(x, y, level) {
+    const C = CONFIG.demonBoss2, TB = CONFIG.boss;
+    this.type = 'boss';
+    this.kind = 'demonBoss2';
+    this.name = C.name;
+    this.x = x;
+    this.y = y;
+    this.radius = C.radius;
+    this.level = Math.max(1, level || 1);
+    const baseHp = Math.round(TB.hp * (1 + TB.hpPerLevel * (this.level - 1)));
+    const treeTotal = Math.round(baseHp * (TB.hpTotalMul || 2) * (TB.hpMul || 1));
+    this.barMax = Math.round(treeTotal * (C.barMul || 0.7));
+    this.bar = 1;
+    this.bars = C.bars || 2;
+    this.maxHp = this.barMax;
+    this.hp = this.barMax;
+    this.totalMaxHp = this.barMax * this.bars;
+    this.phaseMaxHp = [];
+    for (let i = 0; i < this.bars; i++) this.phaseMaxHp.push(this.barMax);
+    this.dmgMul = (1 + (C.dmgPerLevel || 0) * (this.level - 1)) * (TB.dmgMul || 1);
+    this.dead = false;
+    this.active = true;
+    this.returning = false;
+    this.introT = C.introT;
+    // 控（红符）与 打（刀）两个身体
+    this.cx = x; this.cy = y;          // 控身体
+    this.ax = x - 60; this.ay = y + 30; // 打身体
+    this.face = 0;
+    this.state = 'idle';
+    this.stateT = 0;
+    this.attackKind = null;
+    this.aim = 0;
+    this.ctrlCd = rand(C.controllerCdMin, C.controllerCdMax);
+    this.atkCd = rand(C.attackerCdMin, C.attackerCdMax);
+    this.dashVx = 0; this.dashVy = 0; this.dashHit = false;
+    this.chainLeft = 0;
+    this.hurtT = 0;
+    this.t = rand(0, 9);
+    this.enraged = false;
+    this.sortY = y;
+  }
+
+  stageLabel() { return this.bar === 1 ? '红符·刀客' : '合体'; }
+  isEnraged() { return this.enraged || this.bar >= 2; }
+
+  hurt(dmg, angle, g, crit) {
+    if (this.dead || this.introT > 0) return { died: false, dealt: 0, reduced: false };
+    this.hp -= dmg;
+    this.hurtT = 0.1;
+    if (this.hp <= 0) {
+      if (this.bar < this.bars) {
+        this.advanceBar(g);
+        return { died: false, dealt: dmg, reduced: false };
+      }
+      this.dead = true;
+      if (g && g.onDemonBossKilled) g.onDemonBossKilled(this, angle);
+      return { died: true, dealt: dmg, reduced: false };
+    }
+    return { died: false, dealt: dmg, reduced: false };
+  }
+
+  advanceBar(g) {
+    if (this.bar >= this.bars) return false;
+    this.bar++;
+    this.maxHp = this.barMax;
+    this.hp = this.barMax;
+    this.enraged = true;
+    this.state = 'transition';
+    this.stateT = 0.8;
+    this.attackKind = null;
+    if (g) {
+      g.spawnImpact(this.x, this.y, 0, 130, '#c8372d');
+      g.shake(12, 0.5);
+      g.sfx('golemWind');
+    }
+    return true;
+  }
+
+  moveBoss(g, nx, ny) {
+    const w = g.world;
+    const rx = this.radius * 0.6, ry = this.radius * 0.4;
+    if (!w.solidRect(nx - rx, ny - ry, nx + rx, ny + ry)) { this.x = nx; this.y = ny; }
+  }
+
+  beginReturn(g) { this.returning = true; this.state = 'idle'; this.attackKind = null; this.stateT = 0; }
+  reengage(g) { this.returning = false; this.state = 'idle'; this.attackKind = null; this.stateT = 0; this.introT = 0; }
+
+  update(dt, g) {
+    this.t += dt;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.sortY = this.y;
+    if (this.introT > 0) { this.introT -= dt; return; }
+    const C = CONFIG.demonBoss2;
+    const p = g.player;
+    const enr = this.isEnraged();
+    const spMul = enr ? C.enrageSpeedMul : 1;
+    const dmgMulExtra = enr ? C.enrageDmgMul : 1;
+
+    if (this.state === 'transition') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) this.state = 'idle';
+      return;
+    }
+
+    // 控身体：保持在远处绕行，周期性定身抓
+    const cdx = p.x - this.cx, cdy = p.y - this.cy;
+    const cd = Math.hypot(cdx, cdy) || 1;
+    this.ctrlCd -= dt;
+    if (this.attackKind === 'bind') {
+      this.stateT -= dt;
+      if (this.stateT <= 0) {
+        if (cd <= C.controllerBindRange) {
+          g.hurtPlayer(C.controllerBindDmg * this.dmgMul, this.cx, this.cy, { type: 'bind', time: C.controllerBindTime });
+        }
+        g.sfx('golemWind');
+        this.attackKind = null;
+        this.ctrlCd = rand(C.controllerCdMin, C.controllerCdMax);
+      }
+    } else if (this.ctrlCd <= 0 && cd < C.controllerBindRange + 40 && p.hp > 0) {
+      this.attackKind = 'bind';
+      this.stateT = C.controllerBindWindup;
+      this.aim = Math.atan2(cdy, cdx);
+    }
+    // 控身体绕行
+    const orbit = 110;
+    if (cd < orbit) {
+      const tang = Math.atan2(-cdx, cdy);
+      this.cx += Math.cos(tang) * 40 * spMul * dt;
+      this.cy += Math.sin(tang) * 40 * spMul * dt;
+    } else {
+      this.cx += (cdx / cd) * 52 * spMul * dt;
+      this.cy += (cdy / cd) * 52 * spMul * dt;
+    }
+
+    // 打身体：追击 + 突进（被控时二连高伤）
+    const adx = p.x - this.ax, ady = p.y - this.ay;
+    const ad = Math.hypot(adx, ady) || 1;
+    const aAng = Math.atan2(ady, adx);
+    this.face = aAng;
+    this.atkCd -= dt;
+    if (this.attackKind === 'dash') {
+      this.stateT -= dt;
+      this.ax += this.dashVx * dt;
+      this.ay += this.dashVy * dt;
+      if (!this.dashHit && p.hp > 0) {
+        const rr = this.radius + p.radius - 2;
+        if (dist2(this.ax, this.ay, p.x, p.y) < rr * rr) {
+          this.dashHit = true;
+          const bound = p.bindT > 0;
+          g.hurtPlayer((this.chainLeft > 0 ? C.attackerDash2Dmg : C.attackerDashDmg) * this.dmgMul * dmgMulExtra * (bound ? 1.2 : 1), this.ax, this.ay);
+        }
+      }
+      if (this.stateT <= 0) {
+        if (this.chainLeft > 0) {
+          this.chainLeft--;
+          this.stateT = 0.42;
+          this.dashHit = false;
+          this.dashVx = Math.cos(aAng) * 420 * spMul;
+          this.dashVy = Math.sin(aAng) * 420 * spMul;
+          g.sfx('impDash');
+        } else {
+          this.attackKind = null;
+          this.atkCd = rand(C.attackerCdMin, C.attackerCdMax);
+        }
+      }
+    } else if (this.atkCd <= 0 && ad < C.attackerDashRange && p.hp > 0) {
+      this.attackKind = 'dash';
+      this.stateT = 0.34;
+      this.dashHit = false;
+      this.chainLeft = enr ? 1 : 0;  // 狂暴后二连
+      this.dashVx = Math.cos(aAng) * 400 * spMul;
+      this.dashVy = Math.sin(aAng) * 400 * spMul;
+      g.sfx('impDash');
+    } else if (ad > 40) {
+      this.ax += (adx / ad) * 130 * spMul * dt;
+      this.ay += (ady / ad) * 130 * spMul * dt;
+    }
+    // 合体后两个身体互相靠近
+    if (enr) {
+      const sdx = this.cx - this.ax, sdy = this.cy - this.ay;
+      const sd = Math.hypot(sdx, sdy) || 1;
+      if (sd > 70) {
+        this.cx -= (sdx / sd) * 30 * dt;
+        this.cy -= (sdy / sd) * 30 * dt;
+        this.ax += (sdx / sd) * 30 * dt;
+        this.ay += (sdy / sd) * 30 * dt;
+      }
+    }
+    this.x = (this.cx + this.ax) / 2;
+    this.y = (this.cy + this.ay) / 2;
+  }
+
+  draw(ctx, g) {
+    const t = g.worldT;
+    const s = this.radius;
+    const enr = this.isEnraged();
+    // 控身体（红符）定身抓预警
+    if (this.attackKind === 'bind') {
+      const C = CONFIG.demonBoss2;
+      const k = clamp(1 - this.stateT / C.controllerBindWindup, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(200,55,45,' + (0.25 + 0.3 * k).toFixed(2) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(this.cx, this.cy, C.controllerBindRange, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    // 打身体（刀客）
+    this._drawBody(ctx, this.ax, this.ay, this.face, enr, s, false, t);
+    // 控身体（红符）
+    this._drawBody(ctx, this.cx, this.cy, Math.atan2(g.player.y - this.cy, g.player.x - this.cx), enr, s, true, t);
+  }
+
+  _drawBody(ctx, x, y, face, enr, s, isCtrl, t) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(face);
+    ctx.fillStyle = isCtrl ? (enr ? '#d8c6c0' : '#e8e2d4') : '#cfc4b8';
+    roundRect(ctx, -s * 0.7, -s * 1.1, s * 1.4, s * 1.5, 3);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,30,0.85)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, -s * 0.7, -s * 1.1, s * 1.4, s * 1.5, 3);
+    ctx.stroke();
+    if (isCtrl) {
+      ctx.fillStyle = '#c8372d';
+      ctx.fillRect(-2.5, -s * 1.0, 5, 9);
+    } else {
+      // 刀
+      ctx.strokeStyle = '#8a9aa8';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(s * 0.6, -s * 0.2); ctx.lineTo(s * 1.4, -s * 0.2); ctx.stroke();
+    }
+    ctx.fillStyle = enr ? '#c8372d' : '#3a2c1e';
+    ctx.beginPath(); ctx.arc(-3, -s * 0.35, 2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(3, -s * 0.35, 2, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+}
+
 </script>
 <script>
 /* ==== js/game/game.js ==== */
@@ -8853,7 +10174,7 @@ const Game = {
   domStart: false,
   startSig: '',
   inApp: false,
-    version: '2.21',
+    version: '2.22',
   primaryAction: '',
   startError: '',
   frames: 0,
@@ -9669,6 +10990,8 @@ const Game = {
     this.trialWinT = 0;
     this.boss = null;
     this.foxBoss = null;
+    this.demonBoss = null;
+    this.demonBoss2 = null;
     this.bambooRespawns = [];
     this.pendingStory = null;
     this.bossArenaToastT = 0;
@@ -9943,6 +11266,14 @@ const Game = {
     if (this.foxBoss) {
       this.foxBoss.update(dt, this);
       if (this.foxBoss) this.resolveFoxBossCollision();
+    }
+    if (this.demonBoss) {
+      this.demonBoss.update(dt, this);
+      if (this.demonBoss) this.resolveDemonBossCollision(this.demonBoss);
+    }
+    if (this.demonBoss2) {
+      this.demonBoss2.update(dt, this);
+      if (this.demonBoss2) this.resolveDemonBossCollision(this.demonBoss2);
     }
     this.updateDrops(dt);
     this.updateLootFly(dt);
@@ -10297,9 +11628,9 @@ const Game = {
       e.hitKick = (crit ? 1.6 : 1) * (res.reduced ? 0.3 : 1) * (e.type === 'golem' ? 0.55 : 1);
     }
     // 击退：纸人 / 符灵轻，石傀很重；暴击 / 第三击更远；死亡的不再推
-    if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem' || e.type === 'fox')) {
+    if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem' || e.type === 'fox' || e.type === 'lantern' || e.type === 'twin' || e.type === 'papermaster')) {
       const K = F.knock;
-      const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : (e.type === 'fox' ? K.fox : K.imp));
+      const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : (e.type === 'fox' ? K.fox : (e.type === 'lantern' ? K.lantern : (e.type === 'twin' ? K.twin : (e.type === 'papermaster' ? K.papermaster : K.imp)))));
       let power = base * (heavy ? K.heavyMul : 1) * (crit ? K.critMul : 1) * (e.elite ? K.eliteMul : 1);
       if (res.reduced) power *= K.blockMul;
       e.kbVx = Math.cos(ang) * power;
@@ -10312,13 +11643,15 @@ const Game = {
       const stage = frac <= 0.34 ? 2 : frac <= 0.67 ? 1 : 0;
       if (stage > (e.wreckShown || 0)) {
         e.wreckShown = stage;
-        if (e.type === 'imp' || e.type === 'wisp') {
+        if (e.type === 'imp' || e.type === 'wisp' || e.type === 'twin' || e.type === 'papermaster') {
           this.spawnPaperBurst(e.x, e.y - 6, 7 + stage * 4);
           this.sfx('tear');
         } else if (e.type === 'golem') {
           this.spawnSparks(e.x, e.y - 12, 8, '#b9c4cc');
         } else if (e.type === 'fox') {
           this.spawnSparks(e.x, e.y - 8, 5 + stage * 2, '#ffc27a');
+        } else if (e.type === 'lantern') {
+          this.spawnSparks(e.x, e.y - 10, 5 + stage * 2, '#c48bff');
         }
       }
     }
@@ -10359,11 +11692,15 @@ const Game = {
 
   onEnemyKilled: function (e, ang) {
     if (e.trial) { this.onTrialKilled(e, ang); return; }
-    // 狐面剑客召唤的弱狐影：不计击杀/统计/凶潮/任务，不给掉落，也不补刷
-    if (e.summonedBy === 'foxBoss') {
+    // 召唤物（狐面剑客弱狐影 / 纸扎师纸人）：不计击杀/统计/凶潮/任务，不给掉落，也不补刷
+    if (e.summonedBy) {
       this.spawnInkBurst(e.x, e.y, 5, false);
       this.sfx('kill');
       return;
+    }
+    // 双生纸人：一只死亡，另一只狂暴
+    if (e.sibling && !e.sibling.dead && e.sibling.enrage) {
+      e.sibling.enrage();
     }
     this.kills++;
     this.saveData.stats.kills = (this.saveData.stats.kills || 0) + 1;
@@ -10384,6 +11721,9 @@ const Game = {
       this.spawnInkBurst(e.x, e.y, 5, false);
     } else if (e.type === 'fox') {
       this.spawnSparks(e.x, e.y - 10, e.elite ? 12 : 6, '#ffc27a');
+      this.spawnInkBurst(e.x, e.y, 8, false);
+    } else if (e.type === 'lantern') {
+      this.spawnSparks(e.x, e.y - 10, e.elite ? 14 : 8, '#c48bff');
       this.spawnInkBurst(e.x, e.y, 8, false);
     } else {
       this.spawnPaperBurst(e.x, e.y - 4, 14);
@@ -10557,6 +11897,8 @@ const Game = {
       this.clearFoxBossAdds();
       this.clearFoxBossBolts();
     }
+    if (this.demonBoss) this.demonBoss.beginReturn(this);
+    if (this.demonBoss2) this.demonBoss2.beginReturn(this);
     const pd = this.pd;
     const beforeLevel = pd.level;
     if (pd.level > 1) pd.level -= 1;
@@ -10685,9 +12027,83 @@ const Game = {
   },
 
   spawnEnemy: function () {
-    // 分区刷怪：玩家在雾竹林时只刷狐影；旧山林仍走 spawnOldEnemy 的原逻辑
-    if (this.world.regionAt(this.player.x, this.player.y) === CONFIG.bamboo.name) return this.spawnBambooEnemy();
+    // 分区刷怪：玩家在雾竹林时只刷狐影；妖域走 spawnDemonEnemy；旧山林仍走 spawnOldEnemy 的原逻辑
+    const region = this.world.regionAt(this.player.x, this.player.y);
+    if (region === CONFIG.bamboo.name) return this.spawnBambooEnemy();
+    const D = CONFIG.demon;
+    if (D) {
+      let isDemon = region === D.name;
+      for (let i = 0; i < D.sub.length && !isDemon; i++) if (D.sub[i].name === region) isDemon = true;
+      if (isDemon) return this.spawnDemonEnemy();
+    }
     return this.spawnOldEnemy();
+  },
+
+  /* 妖域刷怪：按子区配比刷灯笼鬼 / 双生纸人 / 纸扎师；双生纸人成对刷 */
+  spawnDemonEnemy: function () {
+    const D = CONFIG.demon;
+    const region = this.world.regionAt(this.player.x, this.player.y);
+    let mix = null;
+    for (let i = 0; i < D.sub.length; i++) if (D.sub[i].name === region) mix = D.sub[i].mix;
+    if (!mix) mix = { lantern: 3, twin: 3, papermaster: 2 };
+    let count = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if ((e.type === 'lantern' || e.type === 'twin' || e.type === 'papermaster') && !e.summonedBy) count++;
+    }
+    if (count >= (D.spawnTarget || 4)) return false;
+    const spawns = this.world.demonSpawns;
+    if (!spawns.length) return false;
+    let pos = null;
+    for (let i = 0; i < 24; i++) {
+      const s = spawns[(Math.random() * spawns.length) | 0];
+      if (dist(s.x, s.y, this.player.x, this.player.y) < CONFIG.spawn.minDist) continue;
+      let crowded = false;
+      for (let k = 0; k < this.enemies.length; k++) {
+        if (dist2(this.enemies[k].x, this.enemies[k].y, s.x, s.y) < 42 * 42) { crowded = true; break; }
+      }
+      if (crowded) continue;
+      pos = s;
+      break;
+    }
+    if (!pos) return false;
+    const tier = this.heatTier();
+    const H = CONFIG.heat;
+    const kinds = Object.keys(mix);
+    let total = 0;
+    for (let i = 0; i < kinds.length; i++) total += mix[kinds[i]];
+    let roll = Math.random() * total;
+    let kind = kinds[0];
+    for (let i = 0; i < kinds.length; i++) { roll -= mix[kinds[i]]; if (roll < 0) { kind = kinds[i]; break; } }
+    const elite = chance(Math.min(H.eliteMax, CONFIG.elite.chance + tier * H.elitePerTier));
+    const affix = elite ? CONFIG.elite.affixes[Math.floor(Math.random() * CONFIG.elite.affixes.length)].key : null;
+    const lv = this.pd ? this.pd.level : 1;
+    const hpMul = (1 + H.hpPerTier * tier) * Items.levelScale(lv, 'hp');
+    const dmgMul = (1 + H.dmgPerTier * tier) * Items.levelScale(lv, 'dmg');
+    const spdMul = 1 + H.speedPerTier * tier;
+    const make = function (g, cls, x, y) {
+      const e = new cls(x, y, elite, affix);
+      e.maxHp = Math.max(1, Math.round(e.maxHp * hpMul));
+      e.hp = e.maxHp;
+      e.dmgMul *= dmgMul;
+      e.speedMul *= spdMul;
+      e.heatTier = tier;
+      e.spawnLevel = lv;
+      return e;
+    };
+    let e;
+    if (kind === 'lantern') e = make(this, LanternGhost, pos.x, pos.y);
+    else if (kind === 'papermaster') e = make(this, PaperMaster, pos.x, pos.y);
+    else e = make(this, TwinPaper, pos.x, pos.y);
+    this.enemies.push(e);
+    if (kind === 'twin') {
+      const e2 = make(this, TwinPaper, pos.x + 26, pos.y + 8);
+      e.sibling = e2;
+      e2.sibling = e;
+      this.enemies.push(e2);
+    }
+    this.spawnInkBurst(pos.x, pos.y + 6, 7, true);
+    return true;
   },
 
   spawnOldEnemy: function () {
@@ -11940,6 +13356,18 @@ const Game = {
         label: (flags.foxQuest || 0) >= 3 ? '再战' : '迎战', prio: 3
       });
     }
+    if (w.demonPortalOut) {
+      consider({ kind: 'demonPortal', x: w.demonPortalOut.x, y: w.demonPortalOut.y, range: CONFIG.interact.demonPortal, label: '踏入', dest: 'demon', prio: 3 });
+    }
+    if (w.demonPortalIn) {
+      consider({ kind: 'demonPortal', x: w.demonPortalIn.x, y: w.demonPortalIn.y, range: CONFIG.interact.demonPortal, label: '返回', dest: 'altar', prio: 3 });
+    }
+    if (w.demonBossAltar && !this.demonBoss && this.demonBossRespawnReady(1)) {
+      consider({ kind: 'demonBoss', x: w.demonBossAltar.x, y: w.demonBossAltar.y, range: CONFIG.interact.demonPortal, label: '迎战', which: 1, prio: 3 });
+    }
+    if (w.demonBoss2Altar && !this.demonBoss2 && this.demonBossRespawnReady(2)) {
+      consider({ kind: 'demonBoss', x: w.demonBoss2Altar.x, y: w.demonBoss2Altar.y, range: CONFIG.interact.demonPortal, label: '迎战', which: 2, prio: 3 });
+    }
     this.interactTarget = best;
     return best;
   },
@@ -11992,12 +13420,61 @@ const Game = {
       this.triggerFoxBoss();
       return true;
     }
+    if (t.kind === 'demonPortal') {
+      this.interactTarget = null;
+      this.teleportViaPortal(t.dest);
+      return true;
+    }
+    if (t.kind === 'demonBoss') {
+      this.interactTarget = null;
+      if (t.which === 2) this.triggerDemonBoss2();
+      else this.triggerDemonBoss1();
+      return true;
+    }
     if (t.kind === 'grandpa') {
       this.interactTarget = null;
       this.talkGrandpa();
       return true;
     }
     return false;
+  },
+
+  /* 妖域传送门：大祭坛 ↔ 妖域（另一片区域，瞬移 + 清战斗实体 + 镜头复位） */
+  teleportViaPortal: function (dest) {
+    const D = CONFIG.demon;
+    let tx, ty, label;
+    if (dest === 'demon') {
+      tx = D.portalIn.x;
+      ty = D.portalIn.y + 44;
+      label = '踏入妖域';
+    } else {
+      tx = D.returnTarget.x;
+      ty = D.returnTarget.y + 30;
+      label = '回到大祭坛';
+    }
+    // 清掉旧区域的普通怪与战斗特效；drops 保留（含死亡掉落），Boss 独立槽位不在此列
+    this.enemies = [];
+    this.bolts = [];
+    this.parts = [];
+    this.slashes = [];
+    this.ripples = [];
+    this.dmgTexts = [];
+    this.impacts = [];
+    this.afterimages = [];
+    this.skillFx = [];
+    this.player.x = tx;
+    this.player.y = ty;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.attack = null;
+    this.player.pendingIdx = -1;
+    this.cam.x = tx;
+    this.cam.y = ty - 30;
+    this.fade = 0.6;
+    this.fadeTarget = 0;
+    this.persist();
+    Sfx.play('pray');
+    this.toast(label);
   },
 
   /* ---------------- 守村人爷爷：守村试炼（支线） ---------------- */
@@ -12536,6 +14013,99 @@ const Game = {
     }
   },
 
+  resolveDemonBossCollision: function (boss) {
+    if (!boss) return;
+    const p = this.player;
+    const bdx = p.x - boss.x, bdy = p.y - boss.y;
+    const bd = Math.hypot(bdx, bdy) || 1;
+    const minD = boss.radius + p.radius - 2;
+    if (bd < minD) {
+      p.x = boss.x + (bdx / bd) * minD;
+      p.y = boss.y + (bdy / bd) * minD;
+    }
+  },
+
+  /* ---------------- 妖域 Boss（纸扎师·宗主 / 双生纸人·合体，独立槽位） ---------------- */
+  demonBossRespawnReady: function (which) {
+    const flags = this.saveData && this.saveData.flags;
+    if (!flags) return false;
+    if (which === 2) { if (this.demonBoss2) return false; }
+    else if (this.demonBoss) return false;
+    const defeated = which === 2 ? (flags.demonBoss2Defeated || 0) : (flags.demonBossDefeated || 0);
+    if (!defeated) return true;
+    const key = which === 2 ? 'demonBoss2RespawnAt' : 'demonBossRespawnAt';
+    return Date.now() >= (Number(flags[key]) || 0);
+  },
+
+  triggerDemonBoss1: function () {
+    if (this.demonBoss) return;
+    if (!this.demonBossRespawnReady(1)) { this.toast('纸扎师·宗主尚未复苏'); return; }
+    this.startDemonBoss1();
+  },
+
+  triggerDemonBoss2: function () {
+    if (this.demonBoss2) return;
+    if (!this.demonBossRespawnReady(2)) { this.toast('双生纸人·合体尚未复苏'); return; }
+    this.startDemonBoss2();
+  },
+
+  startDemonBoss1: function () {
+    if (this.demonBoss) return;
+    const C = CONFIG.demonBoss;
+    this.demonBoss = new PaperMasterBoss(C.x, C.y, this.pd.level || 1);
+    this.demonBoss.introT = C.introT;
+    this.toast('纸扎师·宗主现身！');
+    this.sfx('golemWind');
+    this.shake(10, 0.4);
+    this.autosave();
+  },
+
+  startDemonBoss2: function () {
+    if (this.demonBoss2) return;
+    const C = CONFIG.demonBoss2;
+    this.demonBoss2 = new TwinDuoBoss(C.x, C.y, this.pd.level || 1);
+    this.demonBoss2.introT = C.introT;
+    this.toast('双生纸人·合体现身！');
+    this.sfx('golemWind');
+    this.shake(10, 0.4);
+    this.autosave();
+  },
+
+  onDemonBossKilled: function (b, ang) {
+    const is2 = b.kind === 'demonBoss2';
+    const flags = this.saveData.flags;
+    const C = is2 ? CONFIG.demonBoss2 : CONFIG.demonBoss;
+    const first = !(is2 ? (flags.demonBoss2Defeated || 0) : (flags.demonBossDefeated || 0));
+    if (is2) { flags.demonBoss2Defeated = 1; flags.demonBoss2RespawnAt = Date.now() + C.respawnTime * 1000; this.demonBoss2 = null; }
+    else { flags.demonBossDefeated = 1; flags.demonBossRespawnAt = Date.now() + C.respawnTime * 1000; this.demonBoss = null; }
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const s = this.enemies[i].summonedBy;
+      if (s === 'demonBoss' || s === 'demonBoss2') {
+        this.spawnInkBurst(this.enemies[i].x, this.enemies[i].y, 5, false);
+        this.enemies.splice(i, 1);
+      }
+    }
+    this.spawnImpact(b.x, b.y, 0, 170, '#ffd76a');
+    this.spawnSparks(b.x, b.y - 20, 22, '#c48bff');
+    this.spawnInkBurst(b.x, b.y, 12, false);
+    this.shake(14, 0.55);
+    this.sfx('golemSlam');
+    const dropTier = Items.tierForLevel(this.pd ? this.pd.level : 1);
+    Game.grantBossMaterials.call(this, dropTier);
+    this.spawnDrop('gold', b.x, b.y + 12, { gold: first ? 1500 : 1000 });
+    if (first) {
+      this.spawnDrop('equip', b.x + 12, b.y + 14, { item: Items.generate(null, 3, undefined, dropTier) });
+      this.spawnDrop('equip', b.x - 14, b.y + 16, { item: Items.generate(null, 2, undefined, dropTier) });
+      if (Math.random() < 0.6) this.spawnDrop('equip', b.x, b.y + 18, { item: Items.generate(null, 4, undefined, dropTier) });
+    } else {
+      this.spawnDrop('equip', b.x + 12, b.y + 14, { item: Items.generate(null, 2, undefined, dropTier) });
+      if (Math.random() < 0.5) this.spawnDrop('equip', b.x - 14, b.y + 16, { item: Items.generate(null, 3, undefined, dropTier) });
+    }
+    this.spawnDrop('potion', b.x, b.y + 20, { potion: 'large' });
+    this.autosave();
+    this.toast(b.name + '已伏 · ' + Math.round(C.respawnTime / 60) + ' 分钟后重生');
+  },
+
   clearFoxBossAdds: function () {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -12937,9 +14507,9 @@ const Game = {
       if (Math.hypot(dx, dy) > reach + (e.radius || 12)) continue;
       const ang = Math.atan2(dy, dx) || 0;
       const res = e.hurt(dmg, ang, this, false) || { died: false, dealt: dmg, reduced: false };
-      if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem' || e.type === 'fox')) {
+      if (!res.died && (e.type === 'imp' || e.type === 'wisp' || e.type === 'golem' || e.type === 'fox' || e.type === 'lantern' || e.type === 'twin' || e.type === 'papermaster')) {
         const K = CONFIG.feel.knock;
-        const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : (e.type === 'fox' ? K.fox : K.imp));
+        const base = e.type === 'golem' ? K.golem : (e.type === 'wisp' ? K.wisp : (e.type === 'fox' ? K.fox : (e.type === 'lantern' ? K.lantern : (e.type === 'twin' ? K.twin : (e.type === 'papermaster' ? K.papermaster : K.imp)))));
         const power = base * 1.2;
         e.kbVx = Math.cos(ang) * power;
         e.kbVy = Math.sin(ang) * power;
@@ -12963,6 +14533,16 @@ const Game = {
       const res = fb.hurt(dmg, ang, this, false) || { died: false, dealt: dmg, reduced: false };
       this.spawnSparks(fb.x, fb.y - 30, 8, '#c9a46a');
       this.spawnDmgText(fb.x, fb.y - 80, (res.died ? '反杀 ' : '反击 ') + res.dealt, '#ffe49a', true);
+    }
+    const demonBosses = [this.demonBoss, this.demonBoss2];
+    for (let i = 0; i < demonBosses.length; i++) {
+      const db = demonBosses[i];
+      if (db && db.active && db.introT <= 0 && !db.dead && Math.hypot(db.x - p.x, db.y - p.y) <= reach + db.radius) {
+        const ang = Math.atan2(db.y - p.y, db.x - p.x) || 0;
+        const res = db.hurt(dmg, ang, this, false) || { died: false, dealt: dmg, reduced: false };
+        this.spawnSparks(db.x, db.y - 30, 8, '#c48bff');
+        this.spawnDmgText(db.x, db.y - 80, (res.died ? '反杀 ' : '反击 ') + res.dealt, '#ffe49a', true);
+      }
     }
   },
 
@@ -13578,6 +15158,8 @@ const Game = {
     }
     if (this.boss) list.push(this.boss);
     if (this.foxBoss) list.push(this.foxBoss);
+    if (this.demonBoss) list.push(this.demonBoss);
+    if (this.demonBoss2) list.push(this.demonBoss2);
     if (this.state !== 'dead' && this.player.hp > 0) list.push(this.player);
     sortByFeet(list);
     for (let i = 0; i < list.length; i++) {
@@ -14348,6 +15930,44 @@ const Game = {
         ctx.stroke();
         ctx.fillStyle = 'rgba(5,8,12,0.62)';
         ctx.fillRect(fbx + segW + gap / 2, fby, gap, fbh);
+      }
+
+      // 妖域 Boss 血条（纸扎师·宗主 / 双生纸人·合体；各两条血，向上叠放）
+      const demonList = [];
+      if (this.demonBoss) demonList.push(this.demonBoss);
+      if (this.demonBoss2) demonList.push(this.demonBoss2);
+      for (let di = 0; di < demonList.length; di++) {
+        const db = demonList[di];
+        const dbw = Math.min(360, this.w - 220);
+        const dbx = L.combo.x - dbw / 2;
+        const offsetY = (this.boss ? 38 : 0) + (this.foxBoss ? 30 : 0) + di * 28;
+        const dby = bossBaseY - offsetY;
+        const dbh = 9;
+        const stageName = db.stageLabel ? db.stageLabel() : '纸术';
+        paintText(ctx, db.name + ' · ' + stageName, L.combo.x, dby - 8,
+          di === 1 ? '#ffb0a0' : '#d8c8f0', 'rgba(0,0,0,0.72)', 3, '12px ' + FONT_BRUSH, 700, 'center');
+        ctx.fillStyle = 'rgba(5,8,12,0.78)';
+        roundRect(ctx, dbx - 4, dby - 3, dbw + 8, dbh + 6, 6);
+        ctx.fill();
+        const dgap = 3;
+        const dsegW = (dbw - dgap) / 2;
+        ctx.save();
+        for (let i = 0; i < 2; i++) {
+          const barN = i + 1;
+          const fr = barN < db.bar ? 0 : (barN === db.bar ? clamp(db.hp / db.maxHp, 0, 1) : 1);
+          if (fr <= 0) continue;
+          ctx.globalAlpha = barN === db.bar ? 1 : 0.62;
+          ctx.fillStyle = di === 1 ? (barN === 1 ? '#e5673f' : '#c8372d') : (barN === 1 ? '#8a6ad8' : '#c48bff');
+          roundRect(ctx, dbx + i * (dsegW + dgap), dby, Math.max(3, dsegW * fr), dbh, 4);
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(239,230,210,0.5)';
+        ctx.lineWidth = 1.1;
+        roundRect(ctx, dbx, dby, dbw, dbh, 4);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(5,8,12,0.62)';
+        ctx.fillRect(dbx + dsegW + dgap / 2, dby, dgap, dbh);
       }
 
       // 山林凶潮
