@@ -4995,15 +4995,13 @@ class World {
       });
       this.glowSpots.push({ x: l.x, y: l.y - 20, r: 80, color: 'rgba(180,150,230,0.08)' });
     }
-    // 妖域 Boss 触发点：纸坊纸扎人 / 鬼市双生符
+    // 妖域 Boss 触发点：纸坊纸扎人 / 鬼市双生符（无碰撞，避免卡住 Boss）
     this.demonBossAltar = this.addProp({
       kind: 'paperEffigy', x: CONFIG.demonBoss.x, y: CONFIG.demonBoss.y, seed: 81,
-      solid: { x: CONFIG.demonBoss.x - 16, y: CONFIG.demonBoss.y - 26, w: 32, h: 30 },
       draw: drawPaperEffigySprite
     });
     this.demonBoss2Altar = this.addProp({
       kind: 'twinDuo', x: CONFIG.demonBoss2.x, y: CONFIG.demonBoss2.y, seed: 82,
-      solid: { x: CONFIG.demonBoss2.x - 24, y: CONFIG.demonBoss2.y - 16, w: 48, h: 20 },
       draw: drawTwinDuoMarkerSprite
     });
     // 妖域氛围光
@@ -9867,7 +9865,7 @@ class PaperMasterBoss {
   }
 }
 
-/* ---------------- 妖域 Boss 2：双生纸人·合体（鬼市隐藏；一只控制一只打） ---------------- */
+/* ---------------- 妖域 Boss 2：双生纸人·合体（鬼市隐藏；控/打两招、视觉双子） ---------------- */
 class TwinDuoBoss {
   constructor(x, y, level) {
     const C = CONFIG.demonBoss2, TB = CONFIG.boss;
@@ -9893,14 +9891,10 @@ class TwinDuoBoss {
     this.active = true;
     this.returning = false;
     this.introT = C.introT;
-    // 控（红符）与 打（刀）两个身体
-    this.cx = x; this.cy = y;          // 控身体
-    this.ax = x - 60; this.ay = y + 30; // 打身体
     this.face = 0;
     this.state = 'idle';
     this.stateT = 0;
     this.attackKind = null;
-    this.aim = 0;
     this.ctrlCd = rand(C.controllerCdMin, C.controllerCdMax);
     this.atkCd = rand(C.attackerCdMin, C.attackerCdMax);
     this.dashVx = 0; this.dashVy = 0; this.dashHit = false;
@@ -9908,6 +9902,8 @@ class TwinDuoBoss {
     this.hurtT = 0;
     this.t = rand(0, 9);
     this.enraged = false;
+    this.homeX = x;
+    this.homeY = y;
     this.sortY = y;
   }
 
@@ -9973,52 +9969,20 @@ class TwinDuoBoss {
       return;
     }
 
-    // 控身体：保持在远处绕行，周期性定身抓
-    const cdx = p.x - this.cx, cdy = p.y - this.cy;
-    const cd = Math.hypot(cdx, cdy) || 1;
-    this.ctrlCd -= dt;
-    if (this.attackKind === 'bind') {
-      this.stateT -= dt;
-      if (this.stateT <= 0) {
-        if (cd <= C.controllerBindRange) {
-          g.hurtPlayer(C.controllerBindDmg * this.dmgMul, this.cx, this.cy, { type: 'bind', time: C.controllerBindTime });
-        }
-        g.sfx('golemWind');
-        this.attackKind = null;
-        this.ctrlCd = rand(C.controllerCdMin, C.controllerCdMax);
-      }
-    } else if (this.ctrlCd <= 0 && cd < C.controllerBindRange + 40 && p.hp > 0) {
-      this.attackKind = 'bind';
-      this.stateT = C.controllerBindWindup;
-      this.aim = Math.atan2(cdy, cdx);
-    }
-    // 控身体绕行
-    const orbit = 110;
-    if (cd < orbit) {
-      const tang = Math.atan2(-cdx, cdy);
-      this.cx += Math.cos(tang) * 40 * spMul * dt;
-      this.cy += Math.sin(tang) * 40 * spMul * dt;
-    } else {
-      this.cx += (cdx / cd) * 52 * spMul * dt;
-      this.cy += (cdy / cd) * 52 * spMul * dt;
-    }
+    const dx = p.x - this.x, dy = p.y - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    this.face = Math.atan2(dy, dx);
 
-    // 打身体：追击 + 突进（被控时二连高伤）
-    const adx = p.x - this.ax, ady = p.y - this.ay;
-    const ad = Math.hypot(adx, ady) || 1;
-    const aAng = Math.atan2(ady, adx);
-    this.face = aAng;
-    this.atkCd -= dt;
     if (this.attackKind === 'dash') {
+      // 打身体突进（被控时高伤二连）
       this.stateT -= dt;
-      this.ax += this.dashVx * dt;
-      this.ay += this.dashVy * dt;
+      this.moveBoss(g, this.x + this.dashVx * dt, this.y + this.dashVy * dt);
       if (!this.dashHit && p.hp > 0) {
         const rr = this.radius + p.radius - 2;
-        if (dist2(this.ax, this.ay, p.x, p.y) < rr * rr) {
+        if (dist2(this.x, this.y, p.x, p.y) < rr * rr) {
           this.dashHit = true;
           const bound = p.bindT > 0;
-          g.hurtPlayer((this.chainLeft > 0 ? C.attackerDash2Dmg : C.attackerDashDmg) * this.dmgMul * dmgMulExtra * (bound ? 1.2 : 1), this.ax, this.ay);
+          g.hurtPlayer((this.chainLeft > 0 ? C.attackerDash2Dmg : C.attackerDashDmg) * this.dmgMul * dmgMulExtra * (bound ? 1.2 : 1), this.x, this.y);
         }
       }
       if (this.stateT <= 0) {
@@ -10026,62 +9990,82 @@ class TwinDuoBoss {
           this.chainLeft--;
           this.stateT = 0.42;
           this.dashHit = false;
-          this.dashVx = Math.cos(aAng) * 420 * spMul;
-          this.dashVy = Math.sin(aAng) * 420 * spMul;
+          this.dashVx = Math.cos(this.face) * 400 * spMul;
+          this.dashVy = Math.sin(this.face) * 400 * spMul;
           g.sfx('impDash');
         } else {
           this.attackKind = null;
           this.atkCd = rand(C.attackerCdMin, C.attackerCdMax);
         }
       }
-    } else if (this.atkCd <= 0 && ad < C.attackerDashRange && p.hp > 0) {
-      this.attackKind = 'dash';
-      this.stateT = 0.34;
-      this.dashHit = false;
-      this.chainLeft = enr ? 1 : 0;  // 狂暴后二连
-      this.dashVx = Math.cos(aAng) * 400 * spMul;
-      this.dashVy = Math.sin(aAng) * 400 * spMul;
-      g.sfx('impDash');
-    } else if (ad > 40) {
-      this.ax += (adx / ad) * 130 * spMul * dt;
-      this.ay += (ady / ad) * 130 * spMul * dt;
-    }
-    // 合体后两个身体互相靠近
-    if (enr) {
-      const sdx = this.cx - this.ax, sdy = this.cy - this.ay;
-      const sd = Math.hypot(sdx, sdy) || 1;
-      if (sd > 70) {
-        this.cx -= (sdx / sd) * 30 * dt;
-        this.cy -= (sdy / sd) * 30 * dt;
-        this.ax += (sdx / sd) * 30 * dt;
-        this.ay += (sdy / sd) * 30 * dt;
+    } else if (this.attackKind === 'bind') {
+      // 控身体定身抓
+      this.stateT -= dt;
+      if (this.stateT <= 0) {
+        if (d <= C.controllerBindRange) {
+          g.hurtPlayer(C.controllerBindDmg * this.dmgMul, this.x, this.y, { type: 'bind', time: C.controllerBindTime });
+        }
+        g.sfx('golemWind');
+        this.attackKind = null;
+        this.ctrlCd = rand(C.controllerCdMin, C.controllerCdMax);
+      }
+    } else {
+      // idle：逼近 + 选招
+      this.ctrlCd -= dt;
+      this.atkCd -= dt;
+      const sp = 95 * spMul;
+      if (d > 40 && p.hp > 0) this.moveBoss(g, this.x + (dx / d) * sp * dt, this.y + (dy / d) * sp * dt);
+      if (p.hp <= 0) return;
+      if (this.ctrlCd <= 0 && d < C.controllerBindRange + 40) {
+        this.attackKind = 'bind';
+        this.stateT = C.controllerBindWindup;
+      } else if (this.atkCd <= 0 && d < C.attackerDashRange) {
+        this.attackKind = 'dash';
+        this.stateT = 0.34;
+        this.dashHit = false;
+        this.chainLeft = enr ? 1 : 0;
+        this.dashVx = Math.cos(this.face) * 400 * spMul;
+        this.dashVy = Math.sin(this.face) * 400 * spMul;
+        g.sfx('impDash');
       }
     }
-    this.x = (this.cx + this.ax) / 2;
-    this.y = (this.cy + this.ay) / 2;
   }
 
   draw(ctx, g) {
-    const t = g.worldT;
     const s = this.radius;
     const enr = this.isEnraged();
-    // 控身体（红符）定身抓预警
+    // 控制预警圈
     if (this.attackKind === 'bind') {
       const C = CONFIG.demonBoss2;
       const k = clamp(1 - this.stateT / C.controllerBindWindup, 0, 1);
       ctx.save();
       ctx.strokeStyle = 'rgba(200,55,45,' + (0.25 + 0.3 * k).toFixed(2) + ')';
       ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(this.cx, this.cy, C.controllerBindRange, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(this.x, this.y, C.controllerBindRange, 0, TAU); ctx.stroke();
       ctx.restore();
     }
-    // 打身体（刀客）
-    this._drawBody(ctx, this.ax, this.ay, this.face, enr, s, false, t);
-    // 控身体（红符）
-    this._drawBody(ctx, this.cx, this.cy, Math.atan2(g.player.y - this.cy, g.player.x - this.cx), enr, s, true, t);
+    // 冲刺预警线
+    if (this.attackKind === 'dash') {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.face);
+      ctx.strokeStyle = 'rgba(255,118,92,0.4)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(CONFIG.demonBoss2.attackerDashRange, 0); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    // 视觉双子：红符控（左）+ 刀客打（右）
+    const perp = this.face + Math.PI / 2;
+    const off = 16;
+    const cxx = this.x + Math.cos(perp) * off, cyy = this.y + Math.sin(perp) * off;
+    const axx = this.x - Math.cos(perp) * off, ayy = this.y - Math.sin(perp) * off;
+    this._drawBody(ctx, axx, ayy, this.face, enr, s, false);
+    this._drawBody(ctx, cxx, cyy, this.face, enr, s, true);
   }
 
-  _drawBody(ctx, x, y, face, enr, s, isCtrl, t) {
+  _drawBody(ctx, x, y, face, enr, s, isCtrl) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(face);
@@ -10096,7 +10080,6 @@ class TwinDuoBoss {
       ctx.fillStyle = '#c8372d';
       ctx.fillRect(-2.5, -s * 1.0, 5, 9);
     } else {
-      // 刀
       ctx.strokeStyle = '#8a9aa8';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(s * 0.6, -s * 0.2); ctx.lineTo(s * 1.4, -s * 0.2); ctx.stroke();
@@ -15113,7 +15096,7 @@ const Game = {
     const camY = this.cam.y + shy;
     // 地面烘焙图完整覆盖视口时不必先整屏铺底色（贴图未就绪/地图边缘仍铺底）
     const gw = this.world;
-    const groundCovers = gw.groundCanvas && (camX - vw / 2 >= 0) && (camX + vw / 2 <= gw.w) &&
+    const groundCovers = gw.groundCanvas && (camX - vw / 2 >= 0) && (camX + vw / 2 <= (gw.groundBakeW || gw.w)) &&
       (camY - vh / 2 >= 0) && (camY + vh / 2 <= gw.h);
     if (!groundCovers) {
       ctx.fillStyle = THEME.bg;
