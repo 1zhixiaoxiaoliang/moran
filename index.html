@@ -2170,7 +2170,7 @@ const HERO_RIG = {"version":2,"note":"v2.29 主角新拆件骨架（来源：来
 /* ==== js/core/hero-rig.js ==== */
 'use strict';
 /* =========================================================
-   墨刃 v2.30 · 主角骨骼动画引擎（HeroRig；v2.29 换 v2 新拆件：侧视朝左、近侧左手持刀 + 单独握刀手 hand 跟刀转；v2.30 握刀手=小球、劈举刀收小；角度平移见 _OFF）
+   墨刃 v2.31 · 主角骨骼动画引擎（HeroRig；v2.29 换 v2 新拆件：侧视朝左、近侧左手持刀 + 单独握刀手 hand 跟刀转；v2.30 握刀手=小球；v2.31 劈 windup=身前屈肘举刀；角度平移见 _OFF）
    - 数据在 js/data/hero-rig.js 的 HERO_RIG（拆件图 + 静息骨架 + 绘制顺序）。
    - 坐标 = 拆件原图像素：骨盆原点 (0,0)，y 向下为正；基准朝左，朝右由 opt.flip=-1 镜像。
    - 只负责「怎么画主角」：待机呼吸 / 跑 / 劈 / 撩 / 刺 / 受击 / 闪避 / 倒地。
@@ -2378,7 +2378,7 @@ HeroRig._ATTACK = [
   { // idx 0 · 劈（第一刀）：举刀过肩 → 斜劈而下 → 顺势压低 → 收刀
     wind: HeroRig._P({
       x: 8, spine: 12, head: -6, pony: -14, armBack: -9.4, foreBack: 17.4,
-      armFront: -96, foreFront: 104, sword: -75,
+      armFront: 76, foreFront: 90, sword: -59,
       legFront: 6, calfFront: -26, legBack: -16, calfBack: -34, skirt: 8, sash: 6
     }),
     hit: HeroRig._P({
@@ -10777,7 +10777,7 @@ const Game = {
   domStart: false,
   startSig: '',
   inApp: false,
-    version: '2.30',
+    version: '2.31',
   primaryAction: '',
   startError: '',
   frames: 0,
