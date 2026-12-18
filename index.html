@@ -2171,7 +2171,7 @@ const HERO_RIG = {"version":1,"note":"v2.25 主角骨骼动画：parts 为拆件
 /* ==== js/core/hero-rig.js ==== */
 'use strict';
 /* =========================================================
-   墨刃 v2.25 · 主角骨骼动画引擎（HeroRig）
+   墨刃 v2.25 · 主角骨骼动画引擎（HeroRig；v2.27 把肘部改为自然前屈——见 _BASE_DEG）
    - 数据在 js/data/hero-rig.js 的 HERO_RIG（拆件图 + 静息骨架 + 绘制顺序）。
    - 坐标 = 拆件原图像素：骨盆原点 (0,0)，y 向下为正；基准朝左，朝右由 opt.flip=-1 镜像。
    - 只负责「怎么画主角」：待机呼吸 / 跑 / 劈 / 撩 / 刺 / 受击 / 闪避 / 倒地。
@@ -2239,6 +2239,10 @@ const HeroRig = {
     return p;
   },
 
+  /* 待机/收刀共用的静息手臂（度）。肘只能向前屈：这里前臂相对上臂向前弯 20°（foreFront 34 − 上臂内置前倾 13.9 ≈ 20）。
+     v2.26 之前是 armFront≈0 / foreFront≈0 → 前臂相对上臂 −14°（肘反弯），v2.27 改自然屈肘。 */
+  _BASE_DEG: { armFront: -14, foreFront: 34, armBack: -10, foreBack: 30 },
+
   /* ---------------- 各动作的姿势 ---------------- */
   /* 待机呼吸：胸腔轻微起伏 + 头/马尾/衣摆/腰封滞后摆动 + 刀随身微微起伏 */
   _idle: function (t) {
@@ -2246,15 +2250,15 @@ const HeroRig = {
     const b = Math.sin(t * w);
     const b2 = Math.sin(t * w - 0.85);
     const b3 = Math.sin(t * w * 0.5 - 0.4);
-    const p = this._P({});
+    const p = this._P(this._BASE_DEG);
     p.x = 2.0 * b3;
     p.spine = (2.2 * b + 0.9 * b3) * this._D;
     p.head = (-1.7 * b - 0.7 * b3) * this._D;
     p.pony = (7.0 * b2 + 3.5 * Math.sin(t * w * 0.5 - 1.2)) * this._D;
-    p.armBack = (3.6 * b2 + 1.2 * b3) * this._D;
-    p.foreBack = (2.6 * b2) * this._D;
-    p.armFront = (-2.8 * b2 + 0.8 * b3) * this._D;
-    p.foreFront = (3.0 * b2) * this._D;
+    p.armBack = (-10 + 3.6 * b2 + 1.2 * b3) * this._D;
+    p.foreBack = (30 + 2.6 * b2) * this._D;
+    p.armFront = (-14 - 2.8 * b2 + 0.8 * b3) * this._D;
+    p.foreFront = (34 + 3.0 * b2) * this._D;
     p.sword = (4.2 * b2) * this._D;
     p.skirt = (2.8 * b2 + 0.8 * b3) * this._D;
     p.sash = (3.8 * b2 + 1.2 * b3) * this._D;
@@ -2284,10 +2288,12 @@ const HeroRig = {
     p.legBack = A * Math.sin(qb) - 2;
     p.calfFront = -flex(qf);
     p.calfBack = -flex(qb);
+    /* 肘只能向前屈（v2.27）：前臂相对上臂的屈角 = foreX − 内置前倾 13.9/10.3。
+       前臂（持刀手）微屈 22±6° 随摆；后手跑步屈肘 68±12°。 */
     p.armBack = 26 * sw + 6;
-    p.foreBack = -(14 + 12 * sw);
-    p.armFront = -16 * sw - 1;
-    p.foreFront = -6 - 4 * sw;
+    p.foreBack = 78.3 + 12 * sw;
+    p.armFront = -16 * sw - 10;
+    p.foreFront = 35.9 + 6 * sw;
     p.sword = -6 - 4 * sw + 2.5 * Math.sin(2 * phase + 0.7);
     p.pony = 10 + 7 * Math.sin(2 * phase - 0.9) + 3 * Math.sin(phase - 0.4);
     p.skirt = -8 + 4 * Math.sin(2 * phase - 0.7);
@@ -2307,7 +2313,7 @@ const HeroRig = {
   _hurt: function (u) {
     const uu = Math.max(0, Math.min(1, u == null ? 0 : u));
     const k = uu < 0.28 ? this._easeOut(uu / 0.28) : 1 - this._easeInOut((uu - 0.28) / 0.72);
-    const base = this._P({});
+    const base = this._P(this._BASE_DEG);
     const hit = this._HURT;
     return this._plant(this._mix(base, hit, k));
   },
@@ -2316,7 +2322,7 @@ const HeroRig = {
   _dodge: function (u) {
     const uu = Math.max(0, Math.min(1, u == null ? 0 : u));
     const k = this._easeOut(Math.min(1, uu / 0.32)) * (uu > 0.72 ? 1 - 0.35 * this._easeInOut((uu - 0.72) / 0.28) : 1);
-    return this._plant(this._mix(this._P({}), this._DODGE, k));
+    return this._plant(this._mix(this._P(this._BASE_DEG), this._DODGE, k));
   },
 
   _easeOut: function (t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return 1 - (1 - t) * (1 - t) * (1 - t); },
@@ -2327,7 +2333,7 @@ const HeroRig = {
   /* 劈 / 撩 / 刺：phase = 'windup' | 'active' | 'recover'，u = 该阶段 0..1 进度 */
   _attack: function (idx, phase, u) {
     const A = this._ATTACK[idx] || this._ATTACK[0];
-    const base = this._P({});
+    const base = this._P(this._BASE_DEG);
     let p;
     if (phase === 'windup') {
       p = this._mix(base, A.wind, this._easeOut(u));
@@ -2343,12 +2349,12 @@ const HeroRig = {
 
 /* 关键姿势（角度为「度」；x/y 为骨盆位移原图像素） */
 HeroRig._HURT = HeroRig._P({
-  x: 10, spine: 15, head: -9, pony: -20, armBack: -30, foreBack: -22,
-  armFront: -22, foreFront: -26, sword: 18,
+  x: 10, spine: 15, head: -9, pony: -20, armBack: -30, foreBack: 35,
+  armFront: -21, foreFront: 39, sword: 18,
   legFront: -6, calfFront: -24, legBack: 10, calfBack: -30, skirt: 10, sash: 9
 });
 HeroRig._DODGE = HeroRig._P({
-  x: -4, spine: -24, head: 15, pony: 26, armBack: -42, foreBack: -26,
+  x: -4, spine: -24, head: 15, pony: 26, armBack: -42, foreBack: 32,
   armFront: -30, foreFront: 24, sword: 30,
   legFront: 42, calfFront: -58, legBack: -42, calfBack: -18, skirt: -18, sash: -14
 });
@@ -2356,51 +2362,51 @@ HeroRig._DODGE = HeroRig._P({
 HeroRig._ATTACK = [
   { // idx 0 · 劈（第一刀）：举刀过肩 → 斜劈而下 → 顺势压低 → 收刀
     wind: HeroRig._P({
-      x: 8, spine: 12, head: -6, pony: -14, armBack: -26, foreBack: -22,
-      armFront: -110, foreFront: -110, sword: -25,
+      x: 8, spine: 12, head: -6, pony: -14, armBack: -30, foreBack: 38,
+      armFront: -166, foreFront: 104, sword: -25,
       legFront: 6, calfFront: -26, legBack: -16, calfBack: -34, skirt: 8, sash: 6
     }),
     hit: HeroRig._P({
-      x: -20, spine: -22, head: 14, pony: 24, armBack: 52, foreBack: -30,
-      armFront: 26, foreFront: -24, sword: -170,
+      x: -20, spine: -22, head: 14, pony: 24, armBack: 52, foreBack: 35,
+      armFront: 28, foreFront: 29, sword: -170,
       legFront: 34, calfFront: -40, legBack: -28, calfBack: -12, skirt: -16, sash: -12
     }),
     follow: HeroRig._P({
-      x: -24, spine: -25, head: 15, pony: 18, armBack: 56, foreBack: -26,
-      armFront: 40, foreFront: -14, sword: -194,
+      x: -24, spine: -25, head: 15, pony: 18, armBack: 56, foreBack: 35,
+      armFront: 36, foreFront: 34, sword: -194,
       legFront: 34, calfFront: -42, legBack: -30, calfBack: -10, skirt: -20, sash: -15
     })
   },
   { // idx 1 · 撩（第二刀）：沉身蓄力刀在低处 → 由下向上撩起 → 上扬 → 收刀
     wind: HeroRig._P({
-      x: 8, spine: 9, head: -5, pony: 10, armBack: 16, foreBack: -12,
-      armFront: -14, foreFront: -20, sword: -179,
+      x: 8, spine: 9, head: -5, pony: 10, armBack: 16, foreBack: 40,
+      armFront: -8, foreFront: 39, sword: -179,
       legFront: 16, calfFront: -38, legBack: -8, calfBack: -38, skirt: 8, sash: 6
     }),
     hit: HeroRig._P({
-      x: -14, spine: -8, head: 8, pony: -22, armBack: -34, foreBack: -16,
-      armFront: 94, foreFront: -22, sword: -74,
+      x: -14, spine: -8, head: 8, pony: -22, armBack: -34, foreBack: 40,
+      armFront: 79, foreFront: 26, sword: -74,
       legFront: 10, calfFront: -14, legBack: -20, calfBack: -8, skirt: -12, sash: -10
     }),
     follow: HeroRig._P({
-      x: -16, spine: -12, head: 10, pony: -10, armBack: -38, foreBack: -12,
-      armFront: 112, foreFront: -18, sword: -56,
+      x: -16, spine: -12, head: 10, pony: -10, armBack: -38, foreBack: 40,
+      armFront: 98, foreFront: 24, sword: -56,
       legFront: 8, calfFront: -12, legBack: -22, calfBack: -8, skirt: -16, sash: -12
     })
   },
   { // idx 2 · 刺（第三刀）：收刀到腰侧 → 弓步直刺 → 前送 → 收刀
     wind: HeroRig._P({
-      x: 12, spine: 12, head: -6, pony: -8, armBack: -20, foreBack: -20,
+      x: 12, spine: 12, head: -6, pony: -8, armBack: -20, foreBack: 40,
       armFront: -26, foreFront: 88, sword: -149,
       legFront: 14, calfFront: -34, legBack: -8, calfBack: -42, skirt: 8, sash: 6
     }),
     hit: HeroRig._P({
-      x: -28, spine: -24, head: 16, pony: 26, armBack: -34, foreBack: -16,
+      x: -28, spine: -24, head: 16, pony: 26, armBack: -34, foreBack: 38,
       armFront: 100, foreFront: 34, sword: -149,
       legFront: 38, calfFront: -46, legBack: -34, calfBack: -8, skirt: -16, sash: -12
     }),
     follow: HeroRig._P({
-      x: -32, spine: -26, head: 17, pony: 18, armBack: -30, foreBack: -14,
+      x: -32, spine: -26, head: 17, pony: 18, armBack: -30, foreBack: 38,
       armFront: 104, foreFront: 36, sword: -146,
       legFront: 40, calfFront: -48, legBack: -36, calfBack: -6, skirt: -20, sash: -14
     })
@@ -10754,7 +10760,7 @@ const Game = {
   domStart: false,
   startSig: '',
   inApp: false,
-    version: '2.26',
+    version: '2.27',
   primaryAction: '',
   startError: '',
   frames: 0,
